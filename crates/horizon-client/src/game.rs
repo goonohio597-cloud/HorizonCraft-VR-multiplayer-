@@ -3274,7 +3274,7 @@ struct Game<'a> {
     /// This game is that server thread's (game/integrated.rs).
     serving: Option<integrated::Serving>,
     /// The open world is shared behind an invite code (game/friends.rs).
-    friends: Option<friends::Sharing>,
+    friends: Option<friends::Sharing>,\n    /// Account-free friend ID presence and incoming invite inbox.\n    presence: Option<friends::Presence>,
     /// The Social Interactions screen and the players whose chat is hidden (game/social.rs).
     social: social::Social,
     world_options: Option<lan_screen::WorldOptions>,
@@ -20996,7 +20996,7 @@ impl<'a> Game<'a> {
             test_defs: std::cell::RefCell::new(HashMap::new()),
             test_highlights: HashMap::new(),
             game_tests: game_tests::GameTests::default(),
-            friends: None,
+            friends: None,\n            presence: friends::Presence::start(),
             social: Default::default(),
             debug_keys: Default::default(),
             debug_charts: Default::default(),
