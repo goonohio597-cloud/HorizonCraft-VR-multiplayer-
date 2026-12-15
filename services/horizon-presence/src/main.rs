@@ -140,7 +140,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
     }
 }
 fn main() {
-    let addr = std::env::var("PRESENCE_BIND").unwrap_or_else(|_| "0.0.0.0:8081".into());
+    let addr = std::env::var("PRESENCE_BIND").ok().or_else(|| std::env::var("PORT").ok().map(|p| format!("0.0.0.0:{p}"))).unwrap_or_else(|| "0.0.0.0:8081".into());
     let listener = TcpListener::bind(&addr).unwrap_or_else(|e| { eprintln!("bind {addr}: {e}"); std::process::exit(1) });
     println!("horizon-presence listening on {addr}; put it behind HTTPS before public use");
     let state = Arc::new(Mutex::new(State::default()));
