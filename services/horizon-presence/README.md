@@ -37,7 +37,7 @@ All request and response bodies are JSON.
 - `POST /v1/poll` with `{player_id, token}` → `{invites:[{from,join_code}]}`
 - `GET /health` → health check.
 
-Invites expire after 60 seconds and each inbox is capped at 16. Player IDs are random 10-hex-character values; tokens are 256-bit bearer secrets. Service state is currently in memory, so a restart clears active presence and pending invites. The service never receives Microsoft/Xbox credentials.
+Invites expire after 60 seconds and each inbox is capped at 16. Player IDs are random 10-hex-character values; tokens are 256-bit bearer secrets. Service state is currently in memory, so a restart clears active presence and pending invites. The service never receives Microsoft/Xbox credentials. **The signaling service does handle the host invite code in memory so it can deliver it to the recipient.** HTTPS protects it in transit, but the service operator is trusted; do not use a presence server you do not trust.
 
 ## Current limitations
 
