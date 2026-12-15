@@ -182,7 +182,7 @@ fn layout(
         }
         buttons.push(Button {
             x: cx - 100.0,
-            y: y + 8.0,
+            y: y + if view.invite_from.is_some() { 34.0 } else { 8.0 },
             w: 200.0,
             label: tr("horizon.friends.start_sharing", "Start Sharing"),
             action: Action::Share,
