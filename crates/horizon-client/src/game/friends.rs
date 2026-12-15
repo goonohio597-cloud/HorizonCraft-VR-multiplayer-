@@ -20,7 +20,7 @@ use std::{collections::VecDeque, sync::{Arc, Mutex, atomic::{AtomicBool, Orderin
 
 /// Optional online friend-ID service. Configure HORIZON_PRESENCE_URL to
 /// the HTTPS base URL of services/horizon-presence.
-struct Presence {
+pub(super) struct Presence {
     base: String,
     id: String,
     token: String,
@@ -45,7 +45,7 @@ fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_jso
     Ok(value)
 }
 impl Presence {
-    fn start() -> Option<Self> {
+    pub(super) fn start() -> Option<Self> {
         let base = std::env::var("HORIZON_PRESENCE_URL").ok()?;
         let base = base.trim().trim_end_matches('/').to_owned();
         if !base.starts_with("https://") { return None; }
@@ -98,13 +98,13 @@ impl Presence {
         }).ok()?;
         Some(Self { base, id, token, join_code, stop, incoming, inbox: VecDeque::new() })
     }
-    fn tick(&mut self, join_code: Option<&str>) {
+    pub(super) fn tick(&mut self, join_code: Option<&str>) {
         *self.join_code.lock().unwrap() = join_code.map(str::to_owned);
         while let Ok(invite) = self.incoming.try_recv() {
             if self.inbox.len() < 16 { self.inbox.push_back(invite); }
         }
     }
-    fn send_invite(&self, target: &str) -> std::result::Result<(), String> {
+    pub(super) fn send_invite(&self, target: &str) -> std::result::Result<(), String> {
         presence_post(&self.base, &self.id, &self.token, "invite", serde_json::json!({"target_id":target})).map(|_| ())
     }
 }
