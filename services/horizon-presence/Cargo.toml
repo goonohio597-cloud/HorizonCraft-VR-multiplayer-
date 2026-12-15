@@ -1,0 +1,12 @@
+[package]
+name = "horizon-presence"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Small HTTP presence and invite service for HorizonCraft friends"
+
+[dependencies]
+getrandom = "0.3"
+serde_json = "1.0.151"
+
+[workspace]
