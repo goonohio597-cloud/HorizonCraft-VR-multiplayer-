@@ -75,11 +75,13 @@ impl Presence {
         let worker_stop = stop.clone();
         thread::Builder::new().name("horizon-presence".into()).spawn(move || {
             let mut heartbeat = Instant::now() - Duration::from_secs(60);
+            let mut published_code: Option<Option<String>> = None;
             let mut poll = Instant::now() - Duration::from_secs(10);
             while !worker_stop.load(Ordering::Relaxed) {
-                if heartbeat.elapsed() >= Duration::from_secs(20) {
-                    let code = worker_code.lock().unwrap().clone();
+                let code = worker_code.lock().unwrap().clone();
+                if heartbeat.elapsed() >= Duration::from_secs(20) || published_code.as_ref() != Some(&code) {
                     let _ = presence_post(&worker_base, &worker_id, &worker_token, "heartbeat", serde_json::json!({"join_code":code}));
+                    published_code = Some(code);
                     heartbeat = Instant::now();
                 }
                 if poll.elapsed() >= Duration::from_secs(3) {
@@ -372,7 +374,7 @@ impl Game<'_> {
             None => Vec::new(),
         };
         let Some(s) = &self.friends else {
-            let mut status = self.presence.as_ref().map_or_else(
+            let status = self.presence.as_ref().map_or_else(
                 || "Friend IDs are not configured.".to_owned(),
                 |p| format!("Your friend ID: {}", p.id),
             );
