@@ -1106,6 +1106,11 @@ impl Game<'_> {
             return;
         }
         self.ui.chat.add_recent(&message);
+        if let Some(command) = message.strip_prefix('/')
+            && self.friends_chat_command(command)
+        {
+            return;
+        }
         // On a server (single player's own included) the server runs it,
         // unless a client mod owns the command.
         if self.remote.is_some() {
