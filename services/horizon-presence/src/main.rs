@@ -98,6 +98,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
     let mut s = state.lock().unwrap();
     s.players.retain(|_, p| p.seen.elapsed() < ONLINE_FOR * 4);
     match (method, path) {
+        ("GET", "/health") => response(&mut stream, "200 OK", json!({"ok":true})),
         ("POST", "/v1/register") => {
             let id = match new_id(&s) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
             let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
