@@ -106,35 +106,44 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
             response(&mut stream, "200 OK", json!({"player_id":id,"token":token}));
         }
         ("POST", "/v1/heartbeat") | ("POST", "/v1/poll") | ("POST", "/v1/invite") => {
-            let id = body["player_id"].as_str().unwrap_or("");
+            let id = body["player_id"].as_str().unwrap_or("").to_owned();
             let token = body["token"].as_str().unwrap_or("");
-            let Some(player) = s.players.get_mut(id).filter(|p| p.token == token) else {
+            let authorized = s.players.get(&id).is_some_and(|p| p.token == token);
+            if !authorized {
                 response(&mut stream, "401 Unauthorized", json!({"error":"invalid player credentials"})); return;
-            };
-            player.seen = Instant::now();
+            }
+            if let Some(player) = s.players.get_mut(&id) { player.seen = Instant::now(); }
             if path == "/v1/heartbeat" {
                 let code = body["join_code"].as_str().filter(|v| !v.is_empty() && v.len() <= 2048);
-                player.join_code = code.map(str::to_owned);
+                if let Some(player) = s.players.get_mut(&id) {
+                    player.join_code = code.map(str::to_owned);
+                }
                 response(&mut stream, "200 OK", json!({"ok":true,"online":true}));
             } else if path == "/v1/poll" {
                 let now = Instant::now();
-                player.inbox.retain(|i| now.duration_since(i.created) < Duration::from_secs(60));
-                let inbox: Vec<Value> = player.inbox.drain(..).map(|i| json!({"from":i.from,"join_code":i.join_code})).collect();
+                let inbox: Vec<Value> = if let Some(player) = s.players.get_mut(&id) {
+                    player.inbox.retain(|i| now.duration_since(i.created) < Duration::from_secs(60));
+                    player.inbox.drain(..).map(|i| json!({"from":i.from,"join_code":i.join_code})).collect()
+                } else { Vec::new() };
                 response(&mut stream, "200 OK", json!({"invites":inbox}));
             } else {
                 let target = body["target_id"].as_str().unwrap_or("").to_ascii_uppercase();
-                let Some(join_code) = s.players.get(id).and_then(|p| p.join_code.clone()) else {
+                let Some(join_code) = s.players.get(&id).and_then(|p| p.join_code.clone()) else {
                     response(&mut stream, "409 Conflict", json!({"error":"start sharing your world before inviting"})); return;
                 };
+                if target == id {
+                    response(&mut stream, "400 Bad Request", json!({"error":"cannot invite yourself"})); return;
+                }
                 let Some(recipient) = s.players.get_mut(&target).filter(|p| p.seen.elapsed() < ONLINE_FOR) else {
                     response(&mut stream, "404 Not Found", json!({"error":"player not found or offline"})); return;
                 };
                 if recipient.inbox.len() >= MAX_QUEUE {
                     response(&mut stream, "429 Too Many Requests", json!({"error":"invite inbox full"})); return;
                 }
-                recipient.inbox.push_back(Invite { from: id.to_owned(), join_code, created: Instant::now() });
+                recipient.inbox.push_back(Invite { from: id, join_code, created: Instant::now() });
                 response(&mut stream, "200 OK", json!({"ok":true}));
             }
+
         }
         _ => response(&mut stream, "404 Not Found", json!({"error":"unknown endpoint"})),
     }
