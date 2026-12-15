@@ -369,9 +369,6 @@ impl Game<'_> {
                 || "Friend IDs are not configured.".to_owned(),
                 |p| format!("Your friend ID: {}", p.id),
             );
-            if let Some((from, _)) = self.presence.as_ref().and_then(|p| p.inbox.front()) {
-                status.push_str(&format!(". Incoming invite from {from}; run friends accept to retrieve it"));
-            }
             return FriendsView {
                 shown: self.remote.is_none() || self.integrated.is_some(),
                 status,
@@ -389,11 +386,6 @@ impl Game<'_> {
         } else {
             state.summary.clone()
         });
-        if let Some(p) = &self.presence {
-            if let Some((from, _)) = p.inbox.front() {
-                status.push_str(&format!(" Incoming invite from {from}; run friends accept to retrieve it."));
-            }
-        }
         if let Some(short) = &state.short {
             status.push_str(&format!(" Short code for the relay: {short}."));
         }
