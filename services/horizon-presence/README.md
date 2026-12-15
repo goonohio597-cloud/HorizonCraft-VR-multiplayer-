@@ -17,7 +17,7 @@ friendsPresenceUrl:https://your-service.onrender.com
 
 Restart HorizonCraft. The game registers a player ID and saves its ID/token in `horizon.txt`. Open Play with Friends to see the ID. The host starts sharing, then uses the other player's ID to send an invite. The recipient gets an in-game notification and can press **Accept Invite** in Play with Friends.
 
-The client also accepts `HORIZON_PRESENCE_URL` as an environment-variable override. HTTPS is required; the game deliberately refuses plain HTTP because invite codes grant access to a world.
+The client also accepts `HORIZON_PRESENCE_URL` as an environment-variable override. HTTPS is required; the game deliberately refuses plain HTTP because invite codes grant access to a world. In-game chat commands are `/friends id`, `/friends invite PLAYER_ID`, and `/friends accept`. An incoming invite also appears as a game notification and an **Accept Invite** button in Play with Friends.
 
 ## Local run
 
