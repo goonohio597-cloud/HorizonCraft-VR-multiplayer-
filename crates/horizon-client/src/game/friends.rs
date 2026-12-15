@@ -16,7 +16,12 @@ use horizon_client::{
 };
 use horizon_friends::{Host, HostConfig, HostEvent, PathMode, host::DEFAULT_PORT, reach, stun};
 use horizon_protocol::{GAME_VERSION, PROTOCOL_VERSION};
-use std::{collections::VecDeque, time::{Duration, Instant}};
+use std::{
+    collections::VecDeque,
+    sync::{atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver}, Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
 
 /// Optional online friend-ID service. Configure HORIZON_PRESENCE_URL to
 /// the HTTPS base URL of services/horizon-presence.
@@ -488,7 +493,7 @@ impl Game<'_> {
             }
             Some("invite") => {
                 let target = words.get(2).ok_or("friends invite PLAYER_ID")?;
-                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
+                let p = self.presence.as_ref().ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
                 p.send_invite(target)?;
                 Ok(Some(json!({"ok":true,"sent_to":target})))
             }
