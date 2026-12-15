@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: horizoncraft-presence
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/horizon-presence/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
