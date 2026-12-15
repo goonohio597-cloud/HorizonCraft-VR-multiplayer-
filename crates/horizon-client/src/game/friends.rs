@@ -422,6 +422,47 @@ impl Game<'_> {
         }
     }
 
+    /// Local chat commands for friend IDs, intercepted before they reach a server.
+    pub(super) fn friends_chat_command(&mut self, command: &str) -> bool {
+        let mut words = command.split_whitespace();
+        if words.next() != Some("friends") { return false; }
+        match words.next() {
+            Some("id") => {
+                let text = self.presence.as_ref().map_or_else(
+                    || "Friend IDs are unavailable. Configure friendsPresenceUrl in horizon.txt and restart.".to_owned(),
+                    |p| format!("Your friend ID is {}.", p.id),
+                );
+                self.system_message(Text::literal(text));
+            }
+            Some("invite") => {
+                let Some(target) = words.next() else {
+                    self.system_message(Text::literal("Usage: /friends invite PLAYER_ID"));
+                    return true;
+                };
+                let result = self.presence.as_ref().ok_or_else(|| "Friend IDs are not configured.".to_owned())
+                    .and_then(|p| p.send_invite(target));
+                self.system_message(Text::literal(match result {
+                    Ok(()) => format!("Invite sent to {target}."),
+                    Err(e) => format!("Couldn't send invite: {e}"),
+                }));
+            }
+            Some("accept") => {
+                let invite = self.presence.as_mut().and_then(|p| p.inbox.pop_front());
+                if let Some((from, code)) = invite {
+                    let address = format!("{}{}", horizon_friends::ADDRESS_PREFIX, code);
+                    let name = self.options.player_name();
+                    if let Err(e) = self.connect_server(&address, &name) {
+                        self.system_message(Text::literal(format!("Couldn't join {from}'s world: {e}")));
+                    }
+                } else {
+                    self.system_message(Text::literal("There are no pending friend invites."));
+                }
+            }
+            _ => self.system_message(Text::literal("Use /friends id, /friends invite PLAYER_ID, or /friends accept.")),
+        }
+        true
+    }
+
     /// `horizon-ctl friends ...`.
     pub(super) fn friends_control(&mut self, words: &[&str]) -> Result<Option<serde_json::Value>> {
         use serde_json::json;
