@@ -16,7 +16,7 @@ use horizon_client::{
 };
 use horizon_friends::{Host, HostConfig, HostEvent, PathMode, host::DEFAULT_PORT, reach, stun};
 use horizon_protocol::{GAME_VERSION, PROTOCOL_VERSION};
-use std::{collections::VecDeque, time::{Duration, Instant}};
+use std::{collections::VecDeque, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver}}, thread, time::{Duration, Instant}};
 
 /// Optional online friend-ID service. Configure HORIZON_PRESENCE_URL to
 /// the HTTPS base URL of services/horizon-presence.
@@ -24,26 +24,27 @@ struct Presence {
     base: String,
     id: String,
     token: String,
-    heartbeat: Instant,
-    poll: Instant,
+    join_code: Arc<Mutex<Option<String>>>,
+    stop: Arc<AtomicBool>,
+    incoming: Receiver<(String, String)>,
     inbox: VecDeque<(String, String)>,
 }
-impl Presence {
-    fn request(&self, path: &str, extra: serde_json::Value) -> std::result::Result<serde_json::Value, String> {
-        let mut body = serde_json::json!({"player_id":self.id,"token":self.token});
-        if let (Some(dst), Some(src)) = (body.as_object_mut(), extra.as_object()) {
-            dst.extend(src.clone());
-        }
-        let response = ureq::post(&format!("{}/v1/{path}", self.base))
-            .timeout(Duration::from_secs(3))
-            .set("Content-Type", "application/json")
-            .send_string(&body.to_string())
-            .map_err(|e| e.to_string())?;
-        let text = response.into_string().map_err(|e| e.to_string())?;
-        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        if let Some(error) = value["error"].as_str() { return Err(error.to_owned()); }
-        Ok(value)
+fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_json::Value) -> std::result::Result<serde_json::Value, String> {
+    let mut body = serde_json::json!({"player_id":id,"token":token});
+    if let (Some(dst), Some(src)) = (body.as_object_mut(), extra.as_object()) {
+        dst.extend(src.clone());
     }
+    let response = ureq::post(&format!("{base}/v1/{path}"))
+        .timeout(Duration::from_secs(3))
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+        .map_err(|e| e.to_string())?;
+    let text = response.into_string().map_err(|e| e.to_string())?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    if let Some(error) = value["error"].as_str() { return Err(error.to_owned()); }
+    Ok(value)
+}
+impl Presence {
     fn start() -> Option<Self> {
         let base = std::env::var("HORIZON_PRESENCE_URL").ok()?;
         let base = base.trim().trim_end_matches('/').to_owned();
@@ -65,370 +66,49 @@ impl Presence {
                 (id, token)
             }
         };
-        Some(Self { base, id, token, heartbeat: Instant::now() - Duration::from_secs(60), poll: Instant::now() - Duration::from_secs(10), inbox: VecDeque::new() })
-    }
-    fn tick(&mut self, join_code: Option<&str>) {
-        if self.heartbeat.elapsed() >= Duration::from_secs(20) {
-            let _ = self.request("heartbeat", serde_json::json!({"join_code":join_code}));
-            self.heartbeat = Instant::now();
-        }
-        if self.poll.elapsed() >= Duration::from_secs(3) {
-            if let Ok(value) = self.request("poll", serde_json::json!({})) {
-                if let Some(invites) = value["invites"].as_array() {
-                    for invite in invites {
-                        if let (Some(from), Some(code)) = (invite["from"].as_str(), invite["join_code"].as_str()) {
-                            if self.inbox.len() < 16 { self.inbox.push_back((from.to_owned(), code.to_owned())); }
+        let join_code = Arc::new(Mutex::new(None::<String>));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, incoming) = mpsc::channel();
+        let (worker_base, worker_id, worker_token) = (base.clone(), id.clone(), token.clone());
+        let worker_code = join_code.clone();
+        let worker_stop = stop.clone();
+        thread::Builder::new().name("horizon-presence".into()).spawn(move || {
+            let mut heartbeat = Instant::now() - Duration::from_secs(60);
+            let mut poll = Instant::now() - Duration::from_secs(10);
+            while !worker_stop.load(Ordering::Relaxed) {
+                if heartbeat.elapsed() >= Duration::from_secs(20) {
+                    let code = worker_code.lock().unwrap().clone();
+                    let _ = presence_post(&worker_base, &worker_id, &worker_token, "heartbeat", serde_json::json!({"join_code":code}));
+                    heartbeat = Instant::now();
+                }
+                if poll.elapsed() >= Duration::from_secs(3) {
+                    if let Ok(value) = presence_post(&worker_base, &worker_id, &worker_token, "poll", serde_json::json!({})) {
+                        if let Some(invites) = value["invites"].as_array() {
+                            for invite in invites {
+                                if let (Some(from), Some(code)) = (invite["from"].as_str(), invite["join_code"].as_str()) {
+                                    let _ = tx.send((from.to_owned(), code.to_owned()));
+                                }
+                            }
                         }
                     }
+                    poll = Instant::now();
                 }
+                thread::sleep(Duration::from_millis(200));
             }
-            self.poll = Instant::now();
+        }).ok()?;
+        Some(Self { base, id, token, join_code, stop, incoming, inbox: VecDeque::new() })
+    }
+    fn tick(&mut self, join_code: Option<&str>) {
+        *self.join_code.lock().unwrap() = join_code.map(str::to_owned);
+        while let Ok(invite) = self.incoming.try_recv() {
+            if self.inbox.len() < 16 { self.inbox.push_back(invite); }
         }
     }
     fn send_invite(&self, target: &str) -> std::result::Result<(), String> {
-        self.request("invite", serde_json::json!({"target_id":target})).map(|_| ())
+        presence_post(&self.base, &self.id, &self.token, "invite", serde_json::json!({"target_id":target})).map(|_| ())
     }
 }
-pub(super) struct Sharing {
-    host: Host,
-    presence: Option<Presence>,
-    /// Sharing opened the world to LAN, so stopping closes it again.
-    opened_lan: bool,
-    code: Option<String>,
-    /// Wrong codes tried so far.
-    wrong: u32,
-    notice: Option<String>,
-    copied: Option<Instant>,
-    /// Sessions carried directly and through the relay so far.
-    paths: (u32, u32),
+impl Drop for Presence {
+    fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); }
 }
 
-pub const HELP: &[&str] = &[
-    "friends host                   share the open world behind an invite code",
-    "friends id                     show your online friend ID",
-    "friends invite PLAYER_ID       invite an online friend to your world",
-    "friends accept                 get the address for the next incoming invite",
-    "friends stop                   stop sharing",
-    "friends status                 the code, how friends reach this host, the guests",
-];
-
-/// `HORIZON_STUN_SERVERS`, else `friendsStun` in horizon.txt, else the defaults.
-fn stun_servers() -> Vec<String> {
-    if std::env::var_os("HORIZON_STUN_SERVERS").is_some() {
-        return stun::servers_from_env();
-    }
-    let dir = std::env::current_dir().unwrap_or_default();
-    match horizon_client::ui_theme::preference(&dir, "friendsStun") {
-        Some(list) => stun::parse_servers(&list),
-        None => stun::servers_from_env(),
-    }
-}
-
-fn env_flag(name: &str, default: bool) -> bool {
-    std::env::var(name).map_or(default, |v| v != "0")
-}
-
-impl Game<'_> {
-    /// Start sharing the open world.
-    pub(super) fn friends_start(&mut self) -> Result<()> {
-        if self.friends.is_some() {
-            return Ok(());
-        }
-        // Single player on its server thread shares that server, as Open to
-        // LAN publishes it; another server can't be shared.
-        if self.title.is_some() || (self.remote.is_some() && self.integrated.is_none()) {
-            return Err("open a singleplayer world first".into());
-        }
-        let opened_lan = self.lan_port().is_none();
-        if opened_lan {
-            // ShareToLanScreen's defaults, as the world options screen offers them.
-            self.lan_open(LanSettings {
-                port: horizon_client::lan::available_port(),
-                guest_commands: false,
-                force_game_mode: true,
-            })?;
-        }
-        let port = self.lan_port().ok_or("the world isn't open to LAN")?;
-        let host = match Host::start(HostConfig {
-            lan: std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            protocol: PROTOCOL_VERSION,
-            game: GAME_VERSION.to_owned(),
-            relay: horizon_client::net::friends_relay_setting(),
-            path: PathMode::from_env(),
-            port: std::env::var("HORIZON_FRIENDS_PORT")
-                .ok()
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(DEFAULT_PORT),
-            reach: reach::Options {
-                // HORIZON_FRIENDS_UPNP=0 leaves the router alone.
-                map_port: env_flag("HORIZON_FRIENDS_UPNP", true),
-                stun: stun_servers(),
-                // Both ends on one machine (tests).
-                loopback: env_flag("HORIZON_FRIENDS_LOOPBACK", false),
-            },
-        }) {
-            Ok(h) => h,
-            Err(e) => {
-                if opened_lan {
-                    self.lan_close(true);
-                }
-                return Err(e.into());
-            }
-        };
-        self.friends = Some(Sharing {
-            host,
-            opened_lan,
-            code: None,
-            wrong: 0,
-            notice: None,
-            copied: None,
-            paths: (0, 0),
-        });
-        Ok(())
-    }
-
-    /// Stop sharing: the code ends (direct port closed, router mapping
-    /// deleted); the world closes to LAN again if sharing opened it.
-    pub(super) fn friends_stop(&mut self) {
-        let Some(mut sharing) = self.friends.take() else {
-            return;
-        };
-        sharing.host.stop();
-        if sharing.opened_lan {
-            self.lan_close(true);
-        } else {
-            self.system_message(Text::literal(lang::get_or(
-                "horizon.friends.stopped",
-                "Stopped sharing the invite code.",
-            )));
-        }
-    }
-
-    /// The LAN server is closing: the code goes with it.
-    pub(super) fn friends_lan_closed(&mut self) {
-        if let Some(mut sharing) = self.friends.take() {
-            sharing.host.stop();
-        }
-    }
-
-    /// New codes and sessions, once a tick and while the pause menu is drawn.
-    pub(super) fn tick_friends(&mut self) {
-        let Some(sharing) = self.friends.as_mut() else {
-            return;
-        };
-        let mut announce = false;
-        let mut stopped = None;
-        for event in sharing.host.poll() {
-            match event {
-                HostEvent::Code(code) => {
-                    if sharing.code.is_some() && sharing.wrong >= horizon_friends::host::MAX_WRONG {
-                        sharing.notice = Some(lang::get_or(
-                            "horizon.friends.short_code_changed",
-                            "Someone kept trying a wrong short code, so it changed.",
-                        ));
-                        sharing.wrong = 0;
-                    }
-                    announce = sharing.code.is_none();
-                    sharing.code = Some(code);
-                }
-                HostEvent::WrongCode { count } => {
-                    sharing.wrong = count;
-                    sharing.notice = Some(lang::get_or(
-                        "horizon.friends.wrong_code",
-                        "Someone tried a wrong code.",
-                    ));
-                }
-                HostEvent::Connected { direct: true, .. } => sharing.paths.0 += 1,
-                HostEvent::Connected { direct: false, .. } => sharing.paths.1 += 1,
-                HostEvent::Disconnected { .. } => {}
-                HostEvent::RelayStopped => {
-                    let text = lang::get_or(
-                        "horizon.friends.relay_stopped",
-                        "Too many wrong short codes, so the relay is off until you share again. Friends can still join with the full code.",
-                    );
-                    sharing.notice = Some(text.clone());
-                    stopped = Some(text);
-                }
-            }
-        }
-        if let Some(presence) = sharing.presence.as_mut() {
-            presence.tick(sharing.code.as_deref());
-        }
-        if let Some(text) = stopped {
-            self.system_message(Text::literal(text));
-        }
-        if announce {
-            self.system_message(Text::literal(lang::get_or(
-                "horizon.friends.code_ready",
-                "Your invite code is ready: Game Menu, Play with Friends. Copy it and send it to your friends.",
-            )));
-        }
-    }
-
-    pub(super) fn friends_copy(&mut self) {
-        let Some(code) = self.friends.as_ref().and_then(|s| s.code.clone()) else {
-            return;
-        };
-        use horizon_client::clipboard::Clipboard;
-        self.clipboard.set(&code);
-        if let Some(s) = self.friends.as_mut() {
-            s.copied = Some(Instant::now());
-        }
-    }
-
-    /// Play with Friends. The world is paused under it in singleplayer, so
-    /// new codes and sessions are read while it is drawn.
-    pub(super) fn draw_friends_screen(&mut self, batch: &mut HudBatch) {
-        self.tick_friends();
-        let view = self.friends_view();
-        horizon_client::widgets::begin_screen(|| {
-            horizon_client::widgets::ScreenInfo::new("friends", friends_screen::TITLE)
-        });
-        friends_screen::draw(batch, &self.gui.atlas, self.cursor, &view, true);
-    }
-    pub(super) fn friends_screen_click(&mut self) {
-        let view = self.friends_view();
-        let Some(action) =
-            friends_screen::click(&self.gui.atlas, self.gui_size(), self.cursor, &view)
-        else {
-            return;
-        };
-        self.audio.play_button_click();
-        match action {
-            Action::Share => {
-                if let Err(e) = self.friends_start() {
-                    self.system_message(Text::literal(
-                        lang::get_or(
-                            "horizon.friends.share_failed",
-                            "Couldn't share the world: %s",
-                        )
-                        .replacen("%s", &e.to_string(), 1),
-                    ));
-                }
-            }
-            Action::Copy => self.friends_copy(),
-            Action::Stop => self.friends_stop(),
-            // The system browser, as the folder buttons open their folders.
-            Action::Help => {
-                if let Some(url) = &view.help {
-                    super::packs::open_uri(url);
-                }
-            }
-            Action::Done => self.screen = super::Screen::Paused,
-        }
-    }
-
-    /// What Play with Friends shows.
-    pub(super) fn friends_view(&self) -> FriendsView {
-        let guests = match &self.lan {
-            Some(h) => h.hub.guests.iter().map(|g| g.name.clone()).collect(),
-            // On the server thread: the other players the server lists.
-            None if self.integrated.is_some() => {
-                let me = self.options.player_name();
-                let mut names = self.remote_online_names().unwrap_or_default();
-                names.retain(|n| *n != me);
-                names
-            }
-            None => Vec::new(),
-        };
-        let Some(s) = &self.friends else {
-            return FriendsView {
-                shown: self.remote.is_none() || self.integrated.is_some(),
-                ..FriendsView::default()
-            };
-        };
-        let state = s.host.state();
-        let mut status = if let Some(p) = &s.presence { format!("Your friend ID: {}. ", p.id) } else { "Friend IDs unavailable (set HORIZON_PRESENCE_URL). ".to_owned() };
-        status.push_str(&if s.code.is_none() {
-            lang::get_or(
-                "horizon.friends.finding_route",
-                "Finding how friends can reach you…",
-            )
-        } else {
-            state.summary.clone()
-        });
-        if let Some(p) = &s.presence {
-            if let Some((from, _)) = p.inbox.front() {
-                status.push_str(&format!(" Incoming invite from {from}; run friends accept to retrieve it."));
-            }
-        }
-        if let Some(short) = &state.short {
-            status.push_str(&format!(" Short code for the relay: {short}."));
-        }
-        if let Some(problem) = &state.relay_problem {
-            status.push(' ');
-            status.push_str(problem);
-        }
-        let reachable = matches!(
-            state.verdict,
-            Some(reach::Verdict::Mapped(_) | reach::Verdict::Public)
-        ) || state.short.is_some();
-        FriendsView {
-            shown: true,
-            sharing: true,
-            code: s.code.clone(),
-            status,
-            reachable,
-            help: (!reachable && s.code.is_some()).then(|| reach::HELP_URL.to_owned()),
-            guests,
-            notice: s.notice.clone(),
-            copied: s
-                .copied
-                .is_some_and(|t| t.elapsed() < Duration::from_secs(2)),
-        }
-    }
-
-    /// `horizon-ctl friends ...`.
-    pub(super) fn friends_control(&mut self, words: &[&str]) -> Result<Option<serde_json::Value>> {
-        use serde_json::json;
-        if words[0] != "friends" {
-            return Ok(None);
-        }
-        match words.get(1).copied() {
-            Some("host") => {
-                self.friends_start()?;
-                Ok(Some(json!({ "ok": true, "lan_port": self.lan_port() })))
-            }
-            Some("stop") => {
-                self.friends_stop();
-                Ok(Some(json!({ "ok": true })))
-            }
-            Some("id") => {
-                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
-                Ok(Some(json!({"player_id":p.id})))
-            }
-            Some("invite") => {
-                let target = words.get(2).ok_or("friends invite PLAYER_ID")?;
-                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
-                p.send_invite(target)?;
-                Ok(Some(json!({"ok":true,"sent_to":target})))
-            }
-            Some("accept") => {
-                let s = self.friends.as_mut().ok_or("start sharing before using friend IDs")?;
-                let p = s.presence.as_mut().ok_or("friend IDs unavailable")?;
-                let (from, code) = p.inbox.pop_front().ok_or("no pending invites")?;
-                Ok(Some(json!({"ok":true,"from":from,"server_address":format!("{}{}", horizon_friends::ADDRESS_PREFIX, code)})))
-            }
-            Some("status") => {
-                self.tick_friends();
-                let view = self.friends_view();
-                let state = self.friends.as_ref().map(|s| s.host.state());
-                Ok(Some(json!({
-                    "sharing": view.sharing,
-                    "code": view.code,
-                    "short": state.as_ref().and_then(|s| s.short.as_ref().map(ToString::to_string)),
-                    "summary": view.status,
-                    "reachable": view.reachable,
-                    "verdict": state.as_ref().and_then(|s| s.verdict.as_ref().map(|v| format!("{v:?}"))),
-                    "direct_port": state.as_ref().map(|s| s.port),
-                    "sessions": self.friends.as_ref().map_or(0, |s| s.host.sessions()),
-                    "direct": self.friends.as_ref().map_or(0, |s| s.paths.0),
-                    "relayed": self.friends.as_ref().map_or(0, |s| s.paths.1),
-                    "guests": view.guests,
-                    "lan_port": self.lan_port(),
-                })))
-            }
-            _ => Err("friends host|stop|status|id|invite PLAYER_ID|accept".into()),
-        }
-    }
-}
