@@ -164,6 +164,10 @@ fn layout(
         );
         y += 4.0;
         add(&mut lines, &hint(), grey(), &mut y);
+        if !view.status.is_empty() {
+            y += 4.0;
+            add(&mut lines, &view.status, WHITE, &mut y);
+        }
         buttons.push(Button {
             x: cx - 100.0,
             y: y + 8.0,
