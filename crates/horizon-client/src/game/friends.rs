@@ -16,10 +16,81 @@ use horizon_client::{
 };
 use horizon_friends::{Host, HostConfig, HostEvent, PathMode, host::DEFAULT_PORT, reach, stun};
 use horizon_protocol::{GAME_VERSION, PROTOCOL_VERSION};
-use std::time::{Duration, Instant};
+use std::{collections::VecDeque, time::{Duration, Instant}};
 
+/// Optional online friend-ID service. Configure HORIZON_PRESENCE_URL to
+/// the HTTPS base URL of services/horizon-presence.
+struct Presence {
+    base: String,
+    id: String,
+    token: String,
+    heartbeat: Instant,
+    poll: Instant,
+    inbox: VecDeque<(String, String)>,
+}
+impl Presence {
+    fn request(&self, path: &str, extra: serde_json::Value) -> std::result::Result<serde_json::Value, String> {
+        let mut body = serde_json::json!({"player_id":self.id,"token":self.token});
+        if let (Some(dst), Some(src)) = (body.as_object_mut(), extra.as_object()) {
+            dst.extend(src.clone());
+        }
+        let response = ureq::post(&format!("{}/v1/{path}", self.base))
+            .timeout(Duration::from_secs(3))
+            .set("Content-Type", "application/json")
+            .send_string(&body.to_string())
+            .map_err(|e| e.to_string())?;
+        let text = response.into_string().map_err(|e| e.to_string())?;
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        if let Some(error) = value["error"].as_str() { return Err(error.to_owned()); }
+        Ok(value)
+    }
+    fn start() -> Option<Self> {
+        let base = std::env::var("HORIZON_PRESENCE_URL").ok()?;
+        let base = base.trim().trim_end_matches('/').to_owned();
+        if !base.starts_with("https://") { return None; }
+        let dir = std::env::current_dir().ok()?;
+        let id = horizon_client::ui_theme::preference(&dir, "friendsPlayerId");
+        let token = horizon_client::ui_theme::preference(&dir, "friendsPlayerToken");
+        let (id, token) = match (id, token) {
+            (Some(id), Some(token)) if !id.is_empty() && !token.is_empty() => (id, token),
+            _ => {
+                let response = ureq::post(&format!("{base}/v1/register"))
+                    .timeout(Duration::from_secs(3))
+                    .send_string("{}").ok()?.into_string().ok()?;
+                let value: serde_json::Value = serde_json::from_str(&response).ok()?;
+                let id = value["player_id"].as_str()?.to_owned();
+                let token = value["token"].as_str()?.to_owned();
+                horizon_client::ui_theme::set_preference(&dir, "friendsPlayerId", Some(&id));
+                horizon_client::ui_theme::set_preference(&dir, "friendsPlayerToken", Some(&token));
+                (id, token)
+            }
+        };
+        Some(Self { base, id, token, heartbeat: Instant::now() - Duration::from_secs(60), poll: Instant::now() - Duration::from_secs(10), inbox: VecDeque::new() })
+    }
+    fn tick(&mut self, join_code: Option<&str>) {
+        if self.heartbeat.elapsed() >= Duration::from_secs(20) {
+            let _ = self.request("heartbeat", serde_json::json!({"join_code":join_code}));
+            self.heartbeat = Instant::now();
+        }
+        if self.poll.elapsed() >= Duration::from_secs(3) {
+            if let Ok(value) = self.request("poll", serde_json::json!({})) {
+                if let Some(invites) = value["invites"].as_array() {
+                    for invite in invites {
+                        if let (Some(from), Some(code)) = (invite["from"].as_str(), invite["join_code"].as_str()) {
+                            if self.inbox.len() < 16 { self.inbox.push_back((from.to_owned(), code.to_owned())); }
+                        }
+                    }
+                }
+            }
+            self.poll = Instant::now();
+        }
+    }
+    fn send_invite(&self, target: &str) -> std::result::Result<(), String> {
+        self.request("invite", serde_json::json!({"target_id":target})).map(|_| ())
+    }
+}
 pub(super) struct Sharing {
-    host: Host,
+    host: Host,\n    presence: Option<Presence>,
     /// Sharing opened the world to LAN, so stopping closes it again.
     opened_lan: bool,
     code: Option<String>,
@@ -32,7 +103,7 @@ pub(super) struct Sharing {
 }
 
 pub const HELP: &[&str] = &[
-    "friends host                   share the open world behind an invite code",
+    "friends host                   share the open world behind an invite code",\n    "friends id                     show your online friend ID",\n    "friends invite PLAYER_ID       invite an online friend to your world",\n    "friends accept                 get the address for the next incoming invite",
     "friends stop                   stop sharing",
     "friends status                 the code, how friends reach this host, the guests",
 ];
@@ -176,7 +247,7 @@ impl Game<'_> {
                 }
             }
         }
-        if let Some(text) = stopped {
+        if let Some(presence) = sharing.presence.as_mut() {\n            presence.tick(sharing.code.as_deref());\n        }\n        if let Some(text) = stopped {
             self.system_message(Text::literal(text));
         }
         if announce {
@@ -259,8 +330,8 @@ impl Game<'_> {
                 ..FriendsView::default()
             };
         };
-        let state = s.host.state();
-        let mut status = if s.code.is_none() {
+        let state = s.host.state();\n        let mut status = if let Some(p) = &s.presence { format!("Your friend ID: {}. ", p.id) } else { "Friend IDs unavailable (set HORIZON_PRESENCE_URL). ".to_owned() };
+        status.push_str(&if s.code.is_none() {
             lang::get_or(
                 "horizon.friends.finding_route",
                 "Finding how friends can reach you…",
@@ -309,7 +380,7 @@ impl Game<'_> {
                 self.friends_stop();
                 Ok(Some(json!({ "ok": true })))
             }
-            Some("status") => {
+            Some("id") => {\n                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;\n                Ok(Some(json!({"player_id":p.id})))\n            }\n            Some("invite") => {\n                let target = words.get(2).ok_or("friends invite PLAYER_ID")?;\n                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;\n                p.send_invite(target)?;\n                Ok(Some(json!({"ok":true,"sent_to":target})))\n            }\n            Some("accept") => {\n                let s = self.friends.as_mut().ok_or("start sharing before using friend IDs")?;\n                let p = s.presence.as_mut().ok_or("friend IDs unavailable")?;\n                let (from, code) = p.inbox.pop_front().ok_or("no pending invites")?;\n                Ok(Some(json!({"ok":true,"from":from,"server_address":format!("{}{}", horizon_friends::ADDRESS_PREFIX, code)})))\n            }\n            Some("status") => {
                 self.tick_friends();
                 let view = self.friends_view();
                 let state = self.friends.as_ref().map(|s| s.host.state());
