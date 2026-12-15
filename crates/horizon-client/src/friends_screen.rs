@@ -30,6 +30,7 @@ pub struct FriendsView {
     /// Who can join and what to do when friends on the internet can't (or,
     /// before the code, what the game is doing).
     pub status: String,
+    /// Sender of the next pending friend-ID invite.\n    pub invite_from: Option<String>,
     /// Friends on the internet can reach the host.
     pub reachable: bool,
     /// Where the troubleshooting is, when they can't.
@@ -49,6 +50,7 @@ pub enum Action {
     Stop,
     /// Open the troubleshooting page.
     Help,
+    Accept,
     Done,
 }
 
@@ -127,6 +129,11 @@ fn layout(
             active: true,
         });
         y += 30.0;
+        if let Some(from) = &view.invite_from {
+            add(&mut lines, &format!("Invite from {from}"), WHITE, &mut y);
+            buttons.push(Button { x: cx - 100.0, y, w: 200.0, label: "Accept Invite".to_owned(), action: Action::Accept, active: true });
+            y += 28.0;
+        }
         if view.code.is_some() {
             // Who can join: grey when friends anywhere can, white (it asks
             // for something) when only the LAN and VPNs can.
@@ -167,6 +174,11 @@ fn layout(
         if !view.status.is_empty() {
             y += 4.0;
             add(&mut lines, &view.status, WHITE, &mut y);
+        }
+        if let Some(from) = &view.invite_from {
+            y += 4.0;
+            add(&mut lines, &format!("Invite from {from}"), WHITE, &mut y);
+            buttons.push(Button { x: cx - 100.0, y: y + 2.0, w: 200.0, label: "Accept Invite".to_owned(), action: Action::Accept, active: true });
         }
         buttons.push(Button {
             x: cx - 100.0,
