@@ -355,8 +355,16 @@ impl Game<'_> {
             None => Vec::new(),
         };
         let Some(s) = &self.friends else {
+            let mut status = self.presence.as_ref().map_or_else(
+                || "Friend IDs are not configured.".to_owned(),
+                |p| format!("Your friend ID: {}", p.id),
+            );
+            if let Some((from, _)) = self.presence.as_ref().and_then(|p| p.inbox.front()) {
+                status.push_str(&format!(". Incoming invite from {from}; run friends accept to retrieve it"));
+            }
             return FriendsView {
                 shown: self.remote.is_none() || self.integrated.is_some(),
+                status,
                 ..FriendsView::default()
             };
         };
