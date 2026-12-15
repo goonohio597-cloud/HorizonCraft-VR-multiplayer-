@@ -90,7 +90,8 @@ impl Presence {
     }
 }
 pub(super) struct Sharing {
-    host: Host,\n    presence: Option<Presence>,
+    host: Host,
+    presence: Option<Presence>,
     /// Sharing opened the world to LAN, so stopping closes it again.
     opened_lan: bool,
     code: Option<String>,
@@ -103,7 +104,10 @@ pub(super) struct Sharing {
 }
 
 pub const HELP: &[&str] = &[
-    "friends host                   share the open world behind an invite code",\n    "friends id                     show your online friend ID",\n    "friends invite PLAYER_ID       invite an online friend to your world",\n    "friends accept                 get the address for the next incoming invite",
+    "friends host                   share the open world behind an invite code",
+    "friends id                     show your online friend ID",
+    "friends invite PLAYER_ID       invite an online friend to your world",
+    "friends accept                 get the address for the next incoming invite",
     "friends stop                   stop sharing",
     "friends status                 the code, how friends reach this host, the guests",
 ];
@@ -247,7 +251,10 @@ impl Game<'_> {
                 }
             }
         }
-        if let Some(presence) = sharing.presence.as_mut() {\n            presence.tick(sharing.code.as_deref());\n        }\n        if let Some(text) = stopped {
+        if let Some(presence) = sharing.presence.as_mut() {
+            presence.tick(sharing.code.as_deref());
+        }
+        if let Some(text) = stopped {
             self.system_message(Text::literal(text));
         }
         if announce {
@@ -330,7 +337,8 @@ impl Game<'_> {
                 ..FriendsView::default()
             };
         };
-        let state = s.host.state();\n        let mut status = if let Some(p) = &s.presence { format!("Your friend ID: {}. ", p.id) } else { "Friend IDs unavailable (set HORIZON_PRESENCE_URL). ".to_owned() };
+        let state = s.host.state();
+        let mut status = if let Some(p) = &s.presence { format!("Your friend ID: {}. ", p.id) } else { "Friend IDs unavailable (set HORIZON_PRESENCE_URL). ".to_owned() };
         status.push_str(&if s.code.is_none() {
             lang::get_or(
                 "horizon.friends.finding_route",
@@ -338,8 +346,13 @@ impl Game<'_> {
             )
         } else {
             state.summary.clone()
-        };
-        if let Some(p) = &s.presence {\n            if let Some((from, _)) = p.inbox.front() {\n                status.push_str(&format!(" Incoming invite from {from}; run friends accept to retrieve it."));\n            }\n        }\n        if let Some(short) = &state.short {
+        });
+        if let Some(p) = &s.presence {
+            if let Some((from, _)) = p.inbox.front() {
+                status.push_str(&format!(" Incoming invite from {from}; run friends accept to retrieve it."));
+            }
+        }
+        if let Some(short) = &state.short {
             status.push_str(&format!(" Short code for the relay: {short}."));
         }
         if let Some(problem) = &state.relay_problem {
@@ -380,7 +393,23 @@ impl Game<'_> {
                 self.friends_stop();
                 Ok(Some(json!({ "ok": true })))
             }
-            Some("id") => {\n                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;\n                Ok(Some(json!({"player_id":p.id})))\n            }\n            Some("invite") => {\n                let target = words.get(2).ok_or("friends invite PLAYER_ID")?;\n                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;\n                p.send_invite(target)?;\n                Ok(Some(json!({"ok":true,"sent_to":target})))\n            }\n            Some("accept") => {\n                let s = self.friends.as_mut().ok_or("start sharing before using friend IDs")?;\n                let p = s.presence.as_mut().ok_or("friend IDs unavailable")?;\n                let (from, code) = p.inbox.pop_front().ok_or("no pending invites")?;\n                Ok(Some(json!({"ok":true,"from":from,"server_address":format!("{}{}", horizon_friends::ADDRESS_PREFIX, code)})))\n            }\n            Some("status") => {
+            Some("id") => {
+                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
+                Ok(Some(json!({"player_id":p.id})))
+            }
+            Some("invite") => {
+                let target = words.get(2).ok_or("friends invite PLAYER_ID")?;
+                let p = self.friends.as_ref().and_then(|s| s.presence.as_ref()).ok_or("friend IDs unavailable; configure HORIZON_PRESENCE_URL and start sharing")?;
+                p.send_invite(target)?;
+                Ok(Some(json!({"ok":true,"sent_to":target})))
+            }
+            Some("accept") => {
+                let s = self.friends.as_mut().ok_or("start sharing before using friend IDs")?;
+                let p = s.presence.as_mut().ok_or("friend IDs unavailable")?;
+                let (from, code) = p.inbox.pop_front().ok_or("no pending invites")?;
+                Ok(Some(json!({"ok":true,"from":from,"server_address":format!("{}{}", horizon_friends::ADDRESS_PREFIX, code)})))
+            }
+            Some("status") => {
                 self.tick_friends();
                 let view = self.friends_view();
                 let state = self.friends.as_ref().map(|s| s.host.state());
