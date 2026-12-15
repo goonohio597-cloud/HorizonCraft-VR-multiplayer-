@@ -330,6 +330,16 @@ impl Game<'_> {
                 }
             }
             Action::Copy => self.friends_copy(),
+            Action::Accept => {
+                let invite = self.presence.as_mut().and_then(|p| p.inbox.pop_front());
+                if let Some((from, code)) = invite {
+                    let address = format!("{}{}", horizon_friends::ADDRESS_PREFIX, code);
+                    let name = self.options.player_name();
+                    if let Err(e) = self.connect_server(&address, &name) {
+                        self.system_message(Text::literal(format!("Couldn't join {from}'s world: {e}")));
+                    }
+                }
+            }
             Action::Stop => self.friends_stop(),
             // The system browser, as the folder buttons open their folders.
             Action::Help => {
