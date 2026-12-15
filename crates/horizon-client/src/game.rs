@@ -760,7 +760,39 @@ impl Options {
             match arg.as_str() {
                 "--help" | "-h" => {
                     println!(
-                        "Horizon — Minecraft Java Edition {} in Rust\n\n  --resources PATH        Prepared resources (horizon-prepare)\n  --render-distance N     Chunks, 2..128 (default 12)\n  --world NAME            World folder under saves/ (default \"New World\")\n  --seed N                World seed for new worlds (default 0)\n  --width N, --height N   Window size (default 1280 x 720)\n  --creative              Creative mode (default survival)\n  --test-terrain          Simple test terrain instead of vanilla generation\n  --frames N              Exit after N frames (testing)\n  --world-frames N        Exit after N frames drawn in the world (testing)\n  --smoke-report PATH     Write a JSON report on exit\n  --benchmark SCENARIO    Run a benchmark (standard, village, forest, ocean, mountain), write its report to benchmarks/ and quit\n  --control               Accept horizon-ctl commands on a local socket\n  --control-socket PATH   Control socket path (default $XDG_RUNTIME_DIR/horizon-control.sock)\n  --transfers SETTINGS    A dedicated server takes a proxy's hand-over requests (server.toml [transfer], docs/server.md)\n  --server HOST[:PORT]    Join a multiplayer server (offline mode) at start\n  --quickPlaySingleplayer WORLD  Open this world of saves/ at start, only if it exists (vanilla's)\n  --quickPlayMultiplayer HOST[:PORT]  The same as --server (vanilla's name)\n  --name NAME             Player name for multiplayer (default: generated once, kept in horizon-player.txt)\n  --session-file PATH     Signed-in account from the launcher (read once, then deleted)\n  --session-stdin         The same account as JSON on standard input\n  --game-dir DIR          Game folder: saves, options.txt, packs, mods (default: the working directory)\n  --home DIR              Logs and crash reports (default $HORIZON_HOME, else the platform data folder)\n  --player-dir DIR        This player's own files when several play in one game folder: options.txt, logs, horizon-player.txt, servers.dat, screenshots\n  --fullscreen            Open the window fullscreen\n  --launch-api            Print the Launch API version and options as JSON (docs/api/launch.md)\n  --dev-mod PATH          A content mod (.hmod or folder) to develop: always on\n  --pregen                Add Horizon's /pregen command (docs/pregeneration.md)\n\nControls: mouse look, WASD move, Space jump, Left Shift sneak, Left Ctrl sprint,\nleft click break, right click place/use, 1-9/scroll hotbar, E inventory,\nQ drop, F3 debug, Esc pause.",
+                        "Horizon — Minecraft Java Edition {} in Rust
+
+  --resources PATH        Prepared resources (horizon-prepare)
+  --render-distance N     Chunks, 2..128 (default 12)
+  --world NAME            World folder under saves/ (default \"New World\")
+  --seed N                World seed for new worlds (default 0)
+  --width N, --height N   Window size (default 1280 x 720)
+  --creative              Creative mode (default survival)
+  --test-terrain          Simple test terrain instead of vanilla generation
+  --frames N              Exit after N frames (testing)
+  --world-frames N        Exit after N frames drawn in the world (testing)
+  --smoke-report PATH     Write a JSON report on exit
+  --benchmark SCENARIO    Run a benchmark (standard, village, forest, ocean, mountain), write its report to benchmarks/ and quit
+  --control               Accept horizon-ctl commands on a local socket
+  --control-socket PATH   Control socket path (default $XDG_RUNTIME_DIR/horizon-control.sock)
+  --transfers SETTINGS    A dedicated server takes a proxy's hand-over requests (server.toml [transfer], docs/server.md)
+  --server HOST[:PORT]    Join a multiplayer server (offline mode) at start
+  --quickPlaySingleplayer WORLD  Open this world of saves/ at start, only if it exists (vanilla's)
+  --quickPlayMultiplayer HOST[:PORT]  The same as --server (vanilla's name)
+  --name NAME             Player name for multiplayer (default: generated once, kept in horizon-player.txt)
+  --session-file PATH     Signed-in account from the launcher (read once, then deleted)
+  --session-stdin         The same account as JSON on standard input
+  --game-dir DIR          Game folder: saves, options.txt, packs, mods (default: the working directory)
+  --home DIR              Logs and crash reports (default $HORIZON_HOME, else the platform data folder)
+  --player-dir DIR        This player's own files when several play in one game folder: options.txt, logs, horizon-player.txt, servers.dat, screenshots
+  --fullscreen            Open the window fullscreen
+  --launch-api            Print the Launch API version and options as JSON (docs/api/launch.md)
+  --dev-mod PATH          A content mod (.hmod or folder) to develop: always on
+  --pregen                Add Horizon's /pregen command (docs/pregeneration.md)
+
+Controls: mouse look, WASD move, Space jump, Left Shift sneak, Left Ctrl sprint,
+left click break, right click place/use, 1-9/scroll hotbar, E inventory,
+Q drop, F3 debug, Esc pause.",
                         horizon_core::VANILLA_VERSION
                     );
                     return Ok(None);
@@ -3274,7 +3306,9 @@ struct Game<'a> {
     /// This game is that server thread's (game/integrated.rs).
     serving: Option<integrated::Serving>,
     /// The open world is shared behind an invite code (game/friends.rs).
-    friends: Option<friends::Sharing>,\n    /// Account-free friend ID presence and incoming invite inbox.\n    presence: Option<friends::Presence>,
+    friends: Option<friends::Sharing>,
+    /// Account-free friend ID presence and incoming invite inbox.
+    presence: Option<friends::Presence>,
     /// The Social Interactions screen and the players whose chat is hidden (game/social.rs).
     social: social::Social,
     world_options: Option<lan_screen::WorldOptions>,
@@ -20996,7 +21030,8 @@ impl<'a> Game<'a> {
             test_defs: std::cell::RefCell::new(HashMap::new()),
             test_highlights: HashMap::new(),
             game_tests: game_tests::GameTests::default(),
-            friends: None,\n            presence: friends::Presence::start(),
+            friends: None,
+            presence: friends::Presence::start(),
             social: Default::default(),
             debug_keys: Default::default(),
             debug_charts: Default::default(),
@@ -22056,7 +22091,8 @@ fn load_resources(
             (_, Ok(Err(e))) if packs => e,
             (_, Ok(Err(e))) => {
                 return Err(format!(
-                    "{e}\nPrepare resources with the launcher, or: horizon-prepare --prepare"
+                    "{e}
+Prepare resources with the launcher, or: horizon-prepare --prepare"
                 )
                 .into());
             }
@@ -23456,9 +23492,11 @@ fn missing_resources(root: &std::path::Path) -> Option<String> {
     let shown = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
     if !root.join("horizon-resources.json").is_file() {
         return Some(format!(
-            "Horizon's prepared game files are missing: no horizon-resources.json in {}\n\
+            "Horizon's prepared game files are missing: no horizon-resources.json in {}
+\
              Horizon is started from its launcher: download it at {} (Download). It needs your \
-             own Minecraft: Java Edition; the launcher signs you in and prepares the game files.\n\
+             own Minecraft: Java Edition; the launcher signs you in and prepares the game files.
+\
              Developers: horizon-prepare --prepare, or pass --resources <folder>",
             shown.display(),
             horizon_client::no_resources::DOWNLOAD_URL
@@ -23466,7 +23504,8 @@ fn missing_resources(root: &std::path::Path) -> Option<String> {
     }
     damaged_prepared(root).map(|problem| {
         format!(
-            "Horizon's prepared game files are damaged: {problem} in {}\n\
+            "Horizon's prepared game files are damaged: {problem} in {}
+\
              Prepare them again with the launcher, or: horizon-prepare --prepare",
             shown.display()
         )
@@ -23933,7 +23972,8 @@ mod startup_cpu_tests {
         std::fs::write(root.join("gameplay-facts.json"), "{}").unwrap();
         assert_eq!(missing_resources(&root), None);
 
-        std::fs::write(root.join("horizon-resources.json"), " \n").unwrap();
+        std::fs::write(root.join("horizon-resources.json"), " 
+").unwrap();
         let damaged = missing_resources(&root).expect("an empty manifest is reported");
         assert!(damaged.contains("horizon-resources.json"), "{damaged}");
         std::fs::remove_dir_all(&root).unwrap();
