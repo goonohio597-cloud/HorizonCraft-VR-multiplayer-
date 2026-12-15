@@ -122,18 +122,16 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 response(&mut stream, "200 OK", json!({"invites":inbox}));
             } else {
                 let target = body["target_id"].as_str().unwrap_or("").to_ascii_uppercase();
-                let Some((join_code, online)) = s.players.get(&target).map(|p| (p.join_code.clone(), p.seen.elapsed() < ONLINE_FOR)) else {
+                let Some(join_code) = s.players.get(id).and_then(|p| p.join_code.clone()) else {
+                    response(&mut stream, "409 Conflict", json!({"error":"start sharing your world before inviting"})); return;
+                };
+                let Some(recipient) = s.players.get_mut(&target).filter(|p| p.seen.elapsed() < ONLINE_FOR) else {
                     response(&mut stream, "404 Not Found", json!({"error":"player not found or offline"})); return;
                 };
-                if !online || join_code.is_none() {
-                    response(&mut stream, "404 Not Found", json!({"error":"player is offline or not hosting"})); return;
-                }
-                let from = id.to_owned();
-                let Some(recipient) = s.players.get_mut(&target) else { return };
                 if recipient.inbox.len() >= MAX_QUEUE {
                     response(&mut stream, "429 Too Many Requests", json!({"error":"invite inbox full"})); return;
                 }
-                recipient.inbox.push_back(Invite { from, join_code: join_code.unwrap(), created: Instant::now() });
+                recipient.inbox.push_back(Invite { from: id.to_owned(), join_code, created: Instant::now() });
                 response(&mut stream, "200 OK", json!({"ok":true}));
             }
         }
