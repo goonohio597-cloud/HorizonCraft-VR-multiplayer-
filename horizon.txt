@@ -1,2 +1,2 @@
 # Multiplayer invite service URL
-friendsPresenceUrl:https://your-service.onrender.com
+friendsPresenceUrl:https://horizoncraft-presence-i7i8.onrender.com
