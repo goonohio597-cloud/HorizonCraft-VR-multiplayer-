@@ -28,9 +28,10 @@ use std::time::Duration;
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::vulkan as hv;
 
-/// Eye images are drawn at this fraction of the runtime's recommended size: the game
-/// is drawn twice per frame, and the Quest's recommended size is large.
-const RESOLUTION_SCALE: f32 = 0.8;
+/// Eye images are drawn at this fraction of the runtime's recommended size. The Quest 2
+/// is fill-rate limited when the world is drawn for both eyes; 0.7 is the mobile default,
+/// while `HORIZON_XR_SCALE` remains available to trade sharpness for performance.
+const RESOLUTION_SCALE: f32 = 0.7;
 /// The farthest the head may lean away from where it started before the view stops
 /// following it, in metres (the player's body does not move with it).
 const MAX_LEAN: f32 = 0.5;
