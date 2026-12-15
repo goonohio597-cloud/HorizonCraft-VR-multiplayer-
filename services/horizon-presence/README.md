@@ -1,41 +1,44 @@
-# HorizonCraft presence service
+# HorizonCraft friend-ID presence service
 
-This is the signaling side of friend-ID invites. It does **not** carry game
-traffic: accepted invites hand the existing Horizon friends join code to the
-recipient, and the existing end-to-end encrypted direct/relay tunnel carries
-the world connection.
+This small service provides random player IDs, online presence and invite delivery. It does not carry game traffic: an accepted invite hands the recipient the host's existing Horizon join code, and the current end-to-end encrypted Horizon friends tunnel carries the world connection.
 
-## Run
+## Deploy
+
+A Render blueprint is included at the repository root (`render.yaml`).
+
+1. Open Render's Blueprint deployment flow and select this fork and the `vr` branch.
+2. Deploy the `horizoncraft-presence` web service from the blueprint.
+3. Copy its HTTPS service URL (for example, `https://your-service.onrender.com`).
+4. On each Quest installation, add this line to `horizon.txt` beside `options.txt`:
+
+```text
+friendsPresenceUrl:https://your-service.onrender.com
+```
+
+Restart HorizonCraft. The game registers a player ID and saves its ID/token in `horizon.txt`. Open Play with Friends to see the ID. The host starts sharing, then uses the other player's ID to send an invite. The recipient gets an in-game notification and can press **Accept Invite** in Play with Friends.
+
+The client also accepts `HORIZON_PRESENCE_URL` as an environment-variable override. HTTPS is required; the game deliberately refuses plain HTTP because invite codes grant access to a world.
+
+## Local run
 
 ```sh
 cargo run --release --manifest-path services/horizon-presence/Cargo.toml
 ```
 
-Set `PRESENCE_BIND` to change the listen address (default `0.0.0.0:8081`).
-Put the service behind HTTPS before exposing it to the public internet. The
-service keeps player IDs, presence and pending invites in memory; restarting
-it clears them. IDs are random 10-hex-character values, and each install gets
-a separate 256-bit bearer token.
+Set `PRESENCE_BIND` or `PORT` to change the listen address (default `0.0.0.0:8081`). For local testing only, put a TLS reverse proxy in front of it before using it from the game.
 
-## HTTP API
+## API
 
 All request and response bodies are JSON.
 
 - `POST /v1/register` → `{player_id, token}`
-- `POST /v1/heartbeat` with `{player_id, token, join_code}`; omit or set
-  `join_code` to null when not hosting. Presence expires after 45 seconds.
-- `POST /v1/invite` with `{player_id, token, target_id}`; only online players
-  currently hosting can receive invites.
-- `POST /v1/poll` with `{player_id, token}` → `{invites:[{from,join_code}]}`.
+- `POST /v1/heartbeat` with `{player_id, token, join_code}`; use null for `join_code` when not hosting. Presence expires after 45 seconds.
+- `POST /v1/invite` with `{player_id, token, target_id}`; the sender must be hosting and the recipient must be online.
+- `POST /v1/poll` with `{player_id, token}` → `{invites:[{from,join_code}]}`
+- `GET /health` → health check.
 
-Invites expire after 60 seconds and each inbox is capped at 16. The service
-never receives a player's Microsoft/Xbox credentials. Do not log request
-bodies: invite payloads contain the host's join code.
+Invites expire after 60 seconds and each inbox is capped at 16. Player IDs are random 10-hex-character values; tokens are 256-bit bearer secrets. Service state is currently in memory, so a restart clears active presence and pending invites. The service never receives Microsoft/Xbox credentials.
 
-## Integration status
+## Current limitations
 
-This service is the backend component. The in-game client still needs to
-register/persist its token, heartbeat while online, expose the ID and send
-invites, poll for incoming invites, and pass an accepted code into the
-existing guest-join flow. Until that client integration is committed and the
-service is deployed, friend-ID invites are not yet usable in the game.
+The in-game invite flow is implemented in the client, but this branch has not yet been built or tested on Quest hardware. The service must be deployed and its HTTPS URL configured on both players' installations before friend IDs can work. Render's free service may sleep when idle, so the first request after inactivity can be delayed.
