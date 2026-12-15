@@ -99,11 +99,16 @@ impl Presence {
         }).ok()?;
         Some(Self { base, id, token, join_code, stop, incoming, inbox: VecDeque::new() })
     }
-    pub(super) fn tick(&mut self, join_code: Option<&str>) {
+    pub(super) fn tick(&mut self, join_code: Option<&str>) -> Vec<String> {
         *self.join_code.lock().unwrap() = join_code.map(str::to_owned);
+        let mut arrived = Vec::new();
         while let Ok(invite) = self.incoming.try_recv() {
-            if self.inbox.len() < 16 { self.inbox.push_back(invite); }
+            if self.inbox.len() < 16 {
+                arrived.push(invite.0.clone());
+                self.inbox.push_back(invite);
+            }
         }
+        arrived
     }
     pub(super) fn send_invite(&self, target: &str) -> std::result::Result<(), String> {
         presence_post(&self.base, &self.id, &self.token, "invite", serde_json::json!({"target_id":target})).map(|_| ())
@@ -237,8 +242,9 @@ impl Game<'_> {
     /// New codes and sessions, once a tick and while the pause menu is drawn.
     pub(super) fn tick_friends(&mut self) {
         let join_code = self.friends.as_ref().and_then(|s| s.code.clone());
-        if let Some(presence) = self.presence.as_mut() {
-            presence.tick(join_code.as_deref());
+        let arrived = self.presence.as_mut().map_or_else(Vec::new, |p| p.tick(join_code.as_deref()));
+        for from in arrived {
+            self.system_message(Text::literal(format!("Friend invite from {from}. Open Play with Friends to accept.")));
         }
         let Some(sharing) = self.friends.as_mut() else {
             return;
