@@ -46,10 +46,11 @@ fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_jso
 }
 impl Presence {
     pub(super) fn start() -> Option<Self> {
-        let base = std::env::var("HORIZON_PRESENCE_URL").ok()?;
-        let base = base.trim().trim_end_matches('/').to_owned();
-        if !base.starts_with("https://") { return None; }
         let dir = std::env::current_dir().ok()?;
+        let configured = horizon_client::ui_theme::preference(&dir, "friendsPresenceUrl")
+            .or_else(|| std::env::var("HORIZON_PRESENCE_URL").ok())?;
+        let base = configured.trim().trim_end_matches('/').to_owned();
+        if !base.starts_with("https://") { return None; }
         let id = horizon_client::ui_theme::preference(&dir, "friendsPlayerId");
         let token = horizon_client::ui_theme::preference(&dir, "friendsPlayerToken");
         let (id, token) = match (id, token) {
