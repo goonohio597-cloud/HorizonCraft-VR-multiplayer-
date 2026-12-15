@@ -339,7 +339,7 @@ impl Game<'_> {
         } else {
             state.summary.clone()
         };
-        if let Some(short) = &state.short {
+        if let Some(p) = &s.presence {\n            if let Some((from, _)) = p.inbox.front() {\n                status.push_str(&format!(" Incoming invite from {from}; run friends accept to retrieve it."));\n            }\n        }\n        if let Some(short) = &state.short {
             status.push_str(&format!(" Short code for the relay: {short}."));
         }
         if let Some(problem) = &state.relay_problem {
@@ -399,7 +399,7 @@ impl Game<'_> {
                     "lan_port": self.lan_port(),
                 })))
             }
-            _ => Err("friends host|stop|status".into()),
+            _ => Err("friends host|stop|status|id|invite PLAYER_ID|accept".into()),
         }
     }
 }
