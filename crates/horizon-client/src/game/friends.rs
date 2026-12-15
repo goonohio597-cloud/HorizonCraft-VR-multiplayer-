@@ -365,6 +365,7 @@ impl Game<'_> {
             return FriendsView {
                 shown: self.remote.is_none() || self.integrated.is_some(),
                 status,
+                invite_from: self.presence.as_ref().and_then(|p| p.inbox.front().map(|(from, _)| from.clone())),
                 ..FriendsView::default()
             };
         };
@@ -399,6 +400,7 @@ impl Game<'_> {
             sharing: true,
             code: s.code.clone(),
             status,
+            invite_from: self.presence.as_ref().and_then(|p| p.inbox.front().map(|(from, _)| from.clone())),
             reachable,
             help: (!reachable && s.code.is_some()).then(|| reach::HELP_URL.to_owned()),
             guests,
