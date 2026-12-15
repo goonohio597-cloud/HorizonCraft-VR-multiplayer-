@@ -47,8 +47,12 @@ fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_jso
 impl Presence {
     pub(super) fn start() -> Option<Self> {
         let dir = std::env::current_dir().ok()?;
+        // Built-in default: the multiplayer invite service URL is packaged with the app,
+        // so Quest users do not need to create or edit horizon.txt. A local preference
+        // or environment override still takes precedence for custom deployments.
         let configured = horizon_client::ui_theme::preference(&dir, "friendsPresenceUrl")
-            .or_else(|| std::env::var("HORIZON_PRESENCE_URL").ok())?;
+            .or_else(|| std::env::var("HORIZON_PRESENCE_URL").ok())
+            .or_else(|| Some("https://horizoncraft-presence-i7i8.onrender.com".to_owned()))?;
         let base = configured.trim().trim_end_matches('/').to_owned();
         if !base.starts_with("https://") { return None; }
         let id = horizon_client::ui_theme::preference(&dir, "friendsPlayerId");
