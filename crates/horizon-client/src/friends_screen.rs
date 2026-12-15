@@ -30,7 +30,8 @@ pub struct FriendsView {
     /// Who can join and what to do when friends on the internet can't (or,
     /// before the code, what the game is doing).
     pub status: String,
-    /// Sender of the next pending friend-ID invite.\n    pub invite_from: Option<String>,
+    /// Sender of the next pending friend-ID invite.
+    pub invite_from: Option<String>,
     /// Friends on the internet can reach the host.
     pub reachable: bool,
     /// Where the troubleshooting is, when they can't.
