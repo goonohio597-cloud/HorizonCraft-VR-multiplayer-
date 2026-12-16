@@ -1,4 +1,4 @@
-package dev.horizonlab.horizon;
+package com.goonohio.horizoncraftvr;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -420,8 +420,8 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         card = modsBox;
         Ui.section(card, Ui.t("Моды", "Mods"));
         card.addView(Ui.text(this, Ui.t(
-                ".hnmod со сборкой для Android или .hmod. Или положите файл в Android/data/dev.horizonlab.horizon/files/mods/.",
-                "A .hnmod with an Android build, or a .hmod. Or drop the file into Android/data/dev.horizonlab.horizon/files/mods/."),
+                ".hnmod со сборкой для Android или .hmod. Или положите файл в Android/data/com.goonohio.horizoncraftvr/files/mods/.",
+                "A .hnmod with an Android build, or a .hmod. Or drop the file into Android/data/com.goonohio.horizoncraftvr/files/mods/."),
                 12, Ui.MUTED, false));
         mods = Ui.button(this, Ui.t("Установить мод", "Install a mod"), false);
         mods.setOnClickListener(this);
@@ -682,8 +682,8 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             if (shownFiles == 0) packsBox.addView(Ui.text(this, Ui.t("Пусто", "Nothing here yet"), 13, Ui.MUTED, false));
         }
         packsBox.addView(Ui.text(this, Ui.t(
-                "Ресурспаки и шейдеры включаются в игре (Настройки → Пакеты ресурсов). Файлы можно положить в Android/data/dev.horizonlab.horizon/files/ через приложение Файлы.",
-                "Resource packs and shaders are turned on in the game (Options → Resource Packs). Files can also be copied into Android/data/dev.horizonlab.horizon/files/ with the Files app."),
+                "Ресурспаки и шейдеры включаются в игре (Настройки → Пакеты ресурсов). Файлы можно положить в Android/data/com.goonohio.horizoncraftvr/files/ через приложение Файлы.",
+                "Resource packs and shaders are turned on in the game (Options → Resource Packs). Files can also be copied into Android/data/com.goonohio.horizoncraftvr/files/ with the Files app."),
                 12, Ui.MUTED, false), Ui.gap(this, 12));
     }
 
