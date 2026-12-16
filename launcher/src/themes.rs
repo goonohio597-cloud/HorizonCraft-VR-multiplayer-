@@ -1,5 +1,5 @@
 //! The player's own look, on top of Dark, Light or System: an accent colour and a picture behind
-//! Home.
+//! Home. Galaxy and Ocean are built-in launcher themes.
 //!
 //! An accent is a hue, and the player may pick any of them; seven hues have names, as shortcuts.
 //! Horizon's violet is the default. Another hue turns the violet tokens (`horizon_theme::Blocks`'
