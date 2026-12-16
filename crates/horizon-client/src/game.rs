@@ -13163,7 +13163,11 @@ impl Game<'_> {
                     let joined = self.presence.as_ref().ok_or_else(|| "friend service is unavailable".to_owned()).and_then(|p| p.join_friend(friend_id));
                     match joined {
                         Ok(code) => {
-                            let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
+                            let address = if let Some(server) = code.strip_prefix("server:") {
+                                server.to_owned()
+                            } else {
+                                format!("{}{code}", horizon_friends::ADDRESS_PREFIX)
+                            };
                             self.connect_server_with_options(&address, &self.options.player_name(), None, false)?;
                         }
                         Err(error) => self.system_message(horizon_client::text::Text::literal(format!("Could not join friend: {error}"))),
