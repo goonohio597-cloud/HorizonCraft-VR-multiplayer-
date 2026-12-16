@@ -54,6 +54,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     private SkinView homeSkin;
     private int shown;
     private TextView friendCodeView, friendStatusView, friendListView;
+    private LinearLayout friendRowsContainer;
     private volatile boolean friendRefreshRunning;
     private final android.os.Handler friendHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable friendPoll = new Runnable() {
@@ -237,6 +238,9 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         friendListView.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         friendListView.setBackground(Ui.rounded(this, FIELD, Ui.EDGE, 8));
         card.addView(friendListView, Ui.gap(this, 8));
+        friendRowsContainer = new LinearLayout(this);
+        friendRowsContainer.setOrientation(LinearLayout.VERTICAL);
+        card.addView(friendRowsContainer, Ui.gap(this, 4));
         Button friendRefresh = Ui.button(this, Ui.t("Повторить подключение", "Reconnect"), false);
         friendRefresh.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { loadFriendCode(); }
@@ -917,7 +921,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                         boolean hosting = friend.optBoolean("hosting", false);
                         if (isOnline) online++;
                         if (lines.length() > 0) lines.append("\n");
-                        lines.append(code).append("  ·  ").append(hosting ? "Hosting a world" : isOnline ? "Online" : "Offline");
+                        lines.append(code).append("  ·  ").append(hosting ? "In a joinable world" : isOnline ? "Online" : "Offline");
                     }
                     display = lines.length() == 0 ? "No friends added yet." :
                             "Friends (" + online + " online)\n" + lines;
@@ -934,11 +938,69 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         friendRefreshRunning = false;
-                        if (!isFinishing() && friendListView != null) friendListView.setText(result);
+                        if (!isFinishing() && friendListView != null) {
+                            friendListView.setText(result);
+                            renderFriendRows(friends);
+                        }
                     }
                 });
             }
         }, "horizon-friend-list").start();
+    }
+
+    /** One Join control per saved friend; only friends currently sharing a destination are enabled. */
+    private void renderFriendRows(org.json.JSONArray friends) {
+        if (friendRowsContainer == null) return;
+        friendRowsContainer.removeAllViews();
+        if (friends == null) return;
+        for (int i = 0; i < friends.length(); i++) {
+            final org.json.JSONObject friend = friends.optJSONObject(i);
+            if (friend == null) continue;
+            final String code = friend.optString("friend_id", "").toUpperCase(java.util.Locale.ROOT);
+            if (!code.matches("[A-F0-9]{10}")) continue;
+            boolean online = friend.optBoolean("online", false);
+            boolean hosting = friend.optBoolean("hosting", false);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = Ui.text(this, code + "  ·  " +
+                    (hosting ? "In a joinable world" : online ? "Online · not in a joinable world" : "Offline"), 12, Ui.TEXT, false);
+            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            Button join = Ui.button(this, Ui.t("Присоединиться", "Join"), true);
+            join.setEnabled(online && hosting);
+            join.setAlpha(join.isEnabled() ? 1.0f : 0.45f);
+            join.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { launchFriendJoin(code); }
+            });
+            row.addView(join);
+            friendRowsContainer.addView(row, Ui.gap(this, 3));
+        }
+    }
+
+    /** Queue the selected friend for the next clean VR launch. The game resolves the
+     * authenticated join code itself, then connects through the same path as in-game Join. */
+    private void launchFriendJoin(final String friend) {
+        try {
+            if (!friend.matches("[A-F0-9]{10}")) throw new Exception("Invalid friend code.");
+            File pending = new File(dir, "horizon-join-friend.txt");
+            write(pending, (friend + "\n").getBytes(StandardCharsets.UTF_8));
+            if (SetupActivity.nativeReady(SetupActivity.home(this)) != 1) {
+                pending.delete();
+                friendStatusView.setText("Game files are not ready yet. Open the game once first.");
+                friendStatusView.setTextColor(Ui.WARN);
+                return;
+            }
+            new java.io.File(getFilesDir(), "launch-2d").delete();
+            Intent launch = new Intent(this, HorizonActivity.class);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
+            startActivity(launch, options.toBundle());
+            finish();
+        } catch (Exception e) {
+            friendStatusView.setText("Couldn't start friend join: " + e.getMessage());
+            friendStatusView.setTextColor(Ui.WARN);
+        }
     }
 
     private org.json.JSONObject postFriendService(String path, org.json.JSONObject body) throws Exception {
