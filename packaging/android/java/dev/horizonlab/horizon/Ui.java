@@ -59,6 +59,7 @@ final class Ui {
             case 3: accent = Color.rgb(55, 205, 145); dark = Color.rgb(25, 135, 95); break;
             case 4: accent = Color.rgb(190, 125, 255); dark = Color.rgb(105, 55, 185); break;
             case 5: accent = Color.rgb(55, 205, 220); dark = Color.rgb(20, 125, 155); break;
+            case 6: accent = Color.rgb(112, 224, 235); dark = Color.rgb(45, 150, 175); break;
             default: accent = Color.rgb(45, 130, 245); dark = Color.rgb(25, 85, 180); THEME = 0; break;
         }
         BLUE = GREEN = accent;
@@ -132,15 +133,15 @@ final class Ui {
                 if (w <= 0 || h <= 0) return;
                 canvas.save();
                 canvas.translate(b.left, b.top);
-                int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : Color.rgb(8, 11, 22);
-                int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : Color.rgb(14, 24, 44);
-                int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : Color.rgb(22, 52, 58);
+                int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : THEME == 6 ? Color.rgb(12, 48, 62) : Color.rgb(8, 11, 22);
+                int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : THEME == 6 ? Color.rgb(40, 126, 142) : Color.rgb(14, 24, 44);
+                int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : THEME == 6 ? Color.rgb(105, 205, 205) : Color.rgb(22, 52, 58);
                 paint.setShader(new LinearGradient(0, 0, 0, h,
                         new int[] {top, middle, horizon},
                         new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
                 // The glow over the hills.
-                int glow = THEME == 4 ? Color.rgb(145, 55, 255) : THEME == 5 ? Color.rgb(20, 190, 205) : BLUE;
+                int glow = THEME == 4 ? Color.rgb(145, 55, 255) : THEME == 5 ? Color.rgb(20, 190, 205) : THEME == 6 ? Color.rgb(175, 255, 255) : BLUE;
                 paint.setShader(new RadialGradient(w * 0.68f, h * 0.78f, Math.max(w, h) * 0.55f,
                         Color.argb(115, Color.red(glow), Color.green(glow), Color.blue(glow)),
                         Color.argb(0, Color.red(glow), Color.green(glow), Color.blue(glow)), Shader.TileMode.CLAMP));
