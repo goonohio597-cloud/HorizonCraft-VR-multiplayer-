@@ -28,10 +28,10 @@ fn vs(@builtin(vertex_index) i: u32) -> Out {
 @fragment
 fn fs(in: Out) -> @location(0) vec4<f32> {
     let c = textureSample(image, image_sampler, in.uv);
-    if c.a < 0.9 {
+    if c.a < 0.01 {
         discard;
     }
-    return vec4<f32>(c.rgb, 1.0);
+    return c;
 }
 ";
 
@@ -98,7 +98,11 @@ impl XrPanel {
                 module: &module,
                 entry_point: Some("fs"),
                 compilation_options: Default::default(),
-                targets: &[Some(format.into())],
+                targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
             }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
