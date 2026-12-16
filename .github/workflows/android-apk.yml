@@ -156,6 +156,9 @@ jobs:
         run: |
           test -s target/android/horizon.apk
           unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libopenxr_loader.so'
+          unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/bin/java'
+          unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/exporters/manifest.json'
+          unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/research-lock.json'
           grep -q 'https://horizoncraft-presence-i7i8.onrender.com' crates/horizon-client/src/game/friends.rs
           sha256sum target/android/horizon.apk
 
