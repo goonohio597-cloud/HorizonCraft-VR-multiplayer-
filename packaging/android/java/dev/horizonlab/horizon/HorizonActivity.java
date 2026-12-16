@@ -261,18 +261,18 @@ public class HorizonActivity extends NativeActivity {
 
         public void run() {
             TextSink sink = a.sink;
-            {
-                InputMethodManager imm = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (show) {
-                    sink.setFocusable(true);
-                    sink.setFocusableInTouchMode(true);
-                    sink.requestFocus();
-                    imm.restartInput(sink);
-                    imm.showSoftInput(sink, InputMethodManager.SHOW_FORCED);
-                } else {
-                    imm.hideSoftInputFromWindow(sink.getWindowToken(), 0);
-                    sink.clearFocus();
-                }
+            if (sink == null || a.isFinishing()) return;
+            InputMethodManager imm = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            if (show) {
+                sink.setFocusable(true);
+                sink.setFocusableInTouchMode(true);
+                sink.requestFocus();
+                imm.restartInput(sink);
+                imm.showSoftInput(sink, InputMethodManager.SHOW_FORCED);
+            } else {
+                imm.hideSoftInputFromWindow(sink.getWindowToken(), 0);
+                sink.clearFocus();
             }
         }
     }
