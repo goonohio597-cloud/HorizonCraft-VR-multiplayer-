@@ -767,6 +767,11 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                     }
                     org.json.JSONObject response = new org.json.JSONObject(responseBytes.toString("UTF-8"));
                     if (status < 200 || status >= 300) throw new Exception(response.optString("error", "HTTP " + status));
+                    String saved = readHorizonPreference(prefs, "friendsSaved");
+                    java.util.LinkedHashSet<String> savedIds = new java.util.LinkedHashSet<>();
+                    if (saved != null) for (String item : saved.split(",")) if (!item.trim().isEmpty()) savedIds.add(item.trim().toUpperCase(java.util.Locale.ROOT));
+                    savedIds.add(friend);
+                    saveHorizonPreference(prefs, "friendsSaved", android.text.TextUtils.join(",", savedIds));
                     conn.disconnect();
                 } catch (Exception e) {
                     error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
