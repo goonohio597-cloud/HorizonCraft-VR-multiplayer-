@@ -193,6 +193,29 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             }
         });
         card.addView(friendCopy, Ui.gap(this, 8));
+        EditText friendInput = new EditText(this);
+        friendInput.setSingleLine(true);
+        friendInput.setTextColor(Ui.TEXT);
+        friendInput.setHintTextColor(Ui.MUTED);
+        friendInput.setHint("10-character friend code");
+        friendInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(10)});
+        friendInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        friendInput.setPadding(p, p, p, p);
+        friendInput.setBackground(Ui.rounded(this, FIELD, Ui.EDGE, 8));
+        card.addView(friendInput, Ui.gap(this, 12));
+        Button addFriend = Ui.button(this, Ui.t("Добавить друга", "Add friend"), true);
+        addFriend.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                String friend = friendInput.getText().toString().trim().toUpperCase(java.util.Locale.ROOT);
+                if (!friend.matches("[A-F0-9]{10}")) {
+                    friendStatusView.setText(Ui.t("Введите 10-значный код друга.", "Enter a valid 10-character friend code."));
+                    friendStatusView.setTextColor(Ui.WARN);
+                    return;
+                }
+                addFriendCode(friend);
+            }
+        });
+        card.addView(addFriend, Ui.gap(this, 6));
         Button friendRefresh = Ui.button(this, Ui.t("Повторить подключение", "Reconnect"), false);
         friendRefresh.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { loadFriendCode(); }
@@ -709,6 +732,60 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 });
             }
         }, "horizon-friend-profile").start();
+    }
+
+    private void addFriendCode(final String friend) {
+        friendStatusView.setText(Ui.t("Добавляем друга…", "Adding friend…"));
+        new Thread(new Runnable() {
+            public void run() {
+                String error = null;
+                try {
+                    File prefs = new File(dir, "horizon.txt");
+                    String id = readHorizonPreference(prefs, "friendsPlayerId");
+                    String token = readHorizonPreference(prefs, "friendsPlayerToken");
+                    if (id == null || token == null) throw new Exception("Create your friend code first.");
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                            new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com/v1/friend/add").openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    org.json.JSONObject body = new org.json.JSONObject();
+                    body.put("player_id", id);
+                    body.put("token", token);
+                    body.put("friend_id", friend);
+                    byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                    conn.setFixedLengthStreamingMode(bytes.length);
+                    try (java.io.OutputStream out = conn.getOutputStream()) { out.write(bytes); }
+                    int status = conn.getResponseCode();
+                    InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+                    ByteArrayOutputStream responseBytes = new ByteArrayOutputStream();
+                    if (stream != null) try (InputStream in = stream) {
+                        byte[] buffer = new byte[1024]; int n;
+                        while ((n = in.read(buffer)) != -1) responseBytes.write(buffer, 0, n);
+                    }
+                    org.json.JSONObject response = new org.json.JSONObject(responseBytes.toString("UTF-8"));
+                    if (status < 200 || status >= 300) throw new Exception(response.optString("error", "HTTP " + status));
+                    conn.disconnect();
+                } catch (Exception e) {
+                    error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                }
+                final String resultError = error;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (isFinishing() || friendStatusView == null) return;
+                        if (resultError == null) {
+                            friendStatusView.setText(Ui.t("Друг добавлен: ", "Friend added: ") + friend);
+                            friendStatusView.setTextColor(Ui.GREEN);
+                        } else {
+                            friendStatusView.setText(Ui.t("Не удалось добавить: ", "Could not add friend: ") + resultError);
+                            friendStatusView.setTextColor(Ui.WARN);
+                        }
+                    }
+                });
+            }
+        }, "horizon-add-friend").start();
     }
 
     private static String readHorizonPreference(File file, String key) {
