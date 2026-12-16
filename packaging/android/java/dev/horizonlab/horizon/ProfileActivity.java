@@ -897,6 +897,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         new Thread(new Runnable() {
             public void run() {
                 String display = null;
+                final org.json.JSONArray[] friendResult = new org.json.JSONArray[1];
                 try {
                     org.json.JSONArray ids = new org.json.JSONArray();
                     if (saved != null) for (String value : saved.split(",")) {
@@ -911,6 +912,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                     postFriendService("/v1/friends/sync", sync);
                     org.json.JSONObject response = postFriendService("/v1/friends", auth);
                     org.json.JSONArray friends = response.optJSONArray("friends");
+                    friendResult[0] = friends;
                     StringBuilder lines = new StringBuilder();
                     int online = 0;
                     if (friends != null) for (int i = 0; i < friends.length(); i++) {
@@ -940,7 +942,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                         friendRefreshRunning = false;
                         if (!isFinishing() && friendListView != null) {
                             friendListView.setText(result);
-                            renderFriendRows(friends);
+                            renderFriendRows(friendResult[0]);
                         }
                     }
                 });
