@@ -49,8 +49,18 @@ public class SetupActivity extends Activity
     private int failures;
     private String lastError = "";
     private Button copyError;
+    private boolean waitingForStorageAccess;
 
     static String home(Context c) {
+        // The original Horizon app can keep its complete game folder in shared storage
+        // at /storage/emulated/0/Horizon. If this app has all-files access, use that same
+        // folder so worlds, mods, resource packs and downloaded game files are shared
+        // automatically instead of asking the player to export/import them.
+        if (android.os.Build.VERSION.SDK_INT >= 30
+                && android.os.Environment.isExternalStorageManager()) {
+            File shared = new File(android.os.Environment.getExternalStorageDirectory(), "Horizon");
+            if (shared.isDirectory()) return shared.getAbsolutePath();
+        }
         File dir = c.getExternalFilesDir(null);
         if (dir == null) dir = c.getFilesDir();
         dir.mkdirs();
@@ -96,6 +106,12 @@ public class SetupActivity extends Activity
             public void onClick(View v) { chooseDerived(); }
         });
         card.addView(importDerived, Ui.gap(this, 8));
+        Button sharedFolder = Ui.button(this,
+                Ui.t("Использовать общую папку Horizon", "Use existing Horizon folder"), false);
+        sharedFolder.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { requestSharedFolderAccess(); }
+        });
+        card.addView(sharedFolder, Ui.gap(this, 8));
         bar = new Ui.Bar(this);
         bar.setVisibility(View.GONE);
         card.addView(bar, Ui.gap(this, 18));
@@ -130,6 +146,39 @@ public class SetupActivity extends Activity
         }
         if (nativeStatus().contains("\trun\t")) {
             running();
+        }
+    }
+
+    private void requestSharedFolderAccess() {
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            showNote(Ui.t("Общая папка доступна на Android 11 и новее.",
+                    "The shared-folder option requires Android 11 or newer."));
+            return;
+        }
+        try {
+            waitingForStorageAccess = true;
+            Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception e) {
+            waitingForStorageAccess = false;
+            showNote(Ui.t("Не удалось открыть настройки доступа: ", "Could not open storage access settings: ") + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForStorageAccess) {
+            waitingForStorageAccess = false;
+            if (android.os.Build.VERSION.SDK_INT >= 30
+                    && android.os.Environment.isExternalStorageManager()) {
+                // Recompute home() so native setup and the game both use the shared folder.
+                recreate();
+            } else {
+                showNote(Ui.t("Доступ не предоставлен. Продолжаю использовать папку приложения.",
+                        "Access was not granted. The app will keep using its private folder."));
+            }
         }
     }
 
