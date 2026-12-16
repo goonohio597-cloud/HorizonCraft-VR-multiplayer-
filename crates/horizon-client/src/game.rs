@@ -13143,6 +13143,13 @@ impl Game<'_> {
                 use horizon_client::clipboard::Clipboard;
                 self.clipboard.set(&text);
             }
+            Action::AddFriend(code) => {
+                let result = self.presence.as_ref().ok_or("friend service is unavailable")?.add_friend(&code);
+                match result {
+                    Ok(()) => self.system_message(Text::literal(format!("Added {code} to your friends."))),
+                    Err(e) => self.system_message(Text::literal(format!("Couldn't add friend: {e}"))),
+                }
+            }
             Action::Play { folder } => self.open_world(&folder, None, None, false, None)?,
             Action::Create {
                 folder,
@@ -13152,7 +13159,13 @@ impl Game<'_> {
                 options,
             } => self.open_world(&folder, Some(&name), seed, creative, Some(&options))?,
             Action::Connect { address, lan } => {
-                self.connect_server_with_options(&address, &self.options.player_name(), None, lan)?
+                if let Some(friend_id) = address.strip_prefix("horizon-friend:") {
+                    let code = self.presence.as_ref().ok_or("friend service is unavailable")?.join_friend(friend_id)?;
+                    let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
+                    self.connect_server_with_options(&address, &self.options.player_name(), None, false)?;
+                } else {
+                    self.connect_server_with_options(&address, &self.options.player_name(), None, lan)?
+                }
             }
             Action::DataPacks { dir, selected } => {
                 self.keys.clear();
