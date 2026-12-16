@@ -1630,6 +1630,14 @@ impl super::Game<'_> {
             return;
         };
         let device_id = DeviceId::dummy();
+        // Android's TextSink queues committed keyboard text from the UI thread.
+        // Deliver it on the game thread as a normal IME commit; without draining
+        // this queue the Quest keyboard opens but typed characters are discarded.
+        for input in super::android_ime::take() {
+            if let super::android_ime::ImeInput::Text(text) = input {
+                self.ime_commit(&text);
+            }
+        }
         for input in take_mouse() {
             let in_menu = self.pad_in_menu();
             let event = match input {
