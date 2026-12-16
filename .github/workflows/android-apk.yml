@@ -51,7 +51,21 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          # Google's NDK archive occasionally terminates early on hosted runners.
+          # Retry the NDK package alone and clear sdkmanager's partial download cache.
+          for attempt in 1 2 3 4; do
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;27.2.12479018"; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Android NDK installation failed after $attempt attempts"
+              exit 1
+            fi
+            rm -rf "$SDK_ROOT/.temp" "$SDK_ROOT/ndk/27.2.12479018"
+            sleep 10
+          done
+          test -d "$SDK_ROOT/ndk/27.2.12479018"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
