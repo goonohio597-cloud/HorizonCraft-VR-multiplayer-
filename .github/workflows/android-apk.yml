@@ -1,5 +1,6 @@
 name: Build Horizon Quest APK
 # Quest profile and BYO Glossy title-screen updates are included in this APK.
+# Always package the latest Quest UI commit.
 
 on:
   push:
