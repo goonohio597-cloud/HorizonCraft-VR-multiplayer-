@@ -1850,13 +1850,8 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
-                buttons.push(b(cx - 100.0, y + 120.0, 98.0, "Profile", true, 9));
+                buttons.push(b(cx - 100.0, y + 120.0, 98.0, if self.profile_open { "Copy Code" } else { "Profile" }, true, 9));
                 buttons.push(b(cx + 2.0, y + 120.0, 98.0, "Themes", true, 10));
-                if self.profile_open {
-                    buttons.push(b(cx - 100.0, y + 144.0, 200.0, "Copy Friend Code", true, 11));
-                } else if self.theme_open {
-                    buttons.push(b(cx - 100.0, y + 144.0, 200.0, "Change Background Color", true, 12));
-                }
                 buttons
             }
             Mode::Select { worlds, selected } => {
@@ -2646,14 +2641,14 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         batch.text(atlas, &format!("Friend code: {code}"), px + 12.0, py + 34.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("This session: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
                         batch.text(atlas, "Use Friends to add or invite players", px + 12.0, py + 68.0, 0xFF164D72, true);
-                        batch.text(atlas, "Press Back / B to close", px + 12.0, py + 91.0, 0xFF164D72, true);
+                        batch.text(atlas, "Tap Profile again to copy your code", px + 12.0, py + 91.0, 0xFF164D72, true);
                     } else {
                         let dir = std::env::current_dir().unwrap_or_default();
                         let theme = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
                         batch.text(atlas, "Menu appearance", px + 12.0, py + 12.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("Current: {}", if theme == "glossy" { "BYO Glossy / Frutiger Aero" } else { "Classic" }), px + 12.0, py + 34.0, 0xFF164D72, true);
-                        batch.text(atlas, "Tap Themes again to switch styles", px + 12.0, py + 54.0, 0xFF164D72, true);
-                        batch.text(atlas, "Change the glass color below", px + 12.0, py + 73.0, 0xFF164D72, true);
+                        batch.text(atlas, "Tap Themes to switch glass styles", px + 12.0, py + 54.0, 0xFF164D72, true);
+                        batch.text(atlas, "Repeated taps cycle glass colors", px + 12.0, py + 73.0, 0xFF164D72, true);
                         batch.text(atlas, "Press Back / B to close", px + 12.0, py + 91.0, 0xFF164D72, true);
                     }
                 }
@@ -3577,26 +3572,16 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     fn click_action(&mut self, x: f32, y: f32, (w, h): (f32, f32), hit: Option<u8>) -> Action {
         match (&mut self.mode, hit) {
             (Mode::Main, Some(9)) => {
-                self.profile_open = !self.profile_open;
-                self.theme_open = false;
-                Action::None
-            }
-            (Mode::Main, Some(11)) => {
-                let dir = std::env::current_dir().unwrap_or_default();
-                let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_default();
-                if code.is_empty() { Action::None } else { Action::CopyText(code) }
-            }
-            (Mode::Main, Some(12)) => {
-                let dir = std::env::current_dir().unwrap_or_default();
-                let current = crate::ui_theme::preference(&dir, "questMenuBg").unwrap_or_else(|| "aqua".into());
-                let next = match current.as_str() {
-                    "aqua" => "ocean",
-                    "ocean" => "mint",
-                    "mint" => "violet",
-                    _ => "aqua",
-                };
-                crate::ui_theme::set_preference(&dir, "questMenuBg", Some(next));
-                Action::None
+                if self.profile_open {
+                    let dir = std::env::current_dir().unwrap_or_default();
+                    let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_default();
+                    if code.is_empty() { return Action::None; }
+                    Action::CopyText(code)
+                } else {
+                    self.profile_open = true;
+                    self.theme_open = false;
+                    Action::None
+                }
             }
             (Mode::Main, Some(10)) => {
                 self.theme_open = true;
@@ -3604,6 +3589,9 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 let dir = std::env::current_dir().unwrap_or_default();
                 let current = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
                 crate::ui_theme::set_preference(&dir, "questMenuTheme", Some(if current == "glossy" { "classic" } else { "glossy" }));
+                let bg = crate::ui_theme::preference(&dir, "questMenuBg").unwrap_or_else(|| "aqua".into());
+                let next = match bg.as_str() { "aqua" => "ocean", "ocean" => "mint", "mint" => "violet", _ => "aqua" };
+                crate::ui_theme::set_preference(&dir, "questMenuBg", Some(next));
                 Action::None
             }
             (Mode::Main, Some(1)) => {
