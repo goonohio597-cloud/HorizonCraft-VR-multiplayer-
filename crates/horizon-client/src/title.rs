@@ -3571,13 +3571,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 Action::None
             }
             (Mode::Main, Some(10)) => {
-                self.theme_open = !self.theme_open;
+                self.theme_open = true;
                 self.profile_open = false;
-                if self.theme_open {
-                    let dir = std::env::current_dir().unwrap_or_default();
-                    let current = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
-                    crate::ui_theme::set_preference(&dir, "questMenuTheme", Some(if current == "glossy" { "classic" } else { "glossy" }));
-                }
+                let dir = std::env::current_dir().unwrap_or_default();
+                let current = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
+                crate::ui_theme::set_preference(&dir, "questMenuTheme", Some(if current == "glossy" { "classic" } else { "glossy" }));
                 Action::None
             }
             (Mode::Main, Some(1)) => {
