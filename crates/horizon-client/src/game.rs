@@ -13160,7 +13160,7 @@ impl Game<'_> {
             } => self.open_world(&folder, Some(&name), seed, creative, Some(&options))?,
             Action::Connect { address, lan } => {
                 if let Some(friend_id) = address.strip_prefix("horizon-friend:") {
-                    let joined = self.presence.as_ref().ok_or("friend service is unavailable").and_then(|p| p.join_friend(friend_id));
+                    let joined = self.presence.as_ref().ok_or_else(|| "friend service is unavailable".to_owned()).and_then(|p| p.join_friend(friend_id));
                     match joined {
                         Ok(code) => {
                             let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
