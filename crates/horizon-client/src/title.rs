@@ -1852,6 +1852,9 @@ impl Title {
                 }
                 buttons.push(b(cx - 100.0, y + 120.0, 98.0, "Profile", true, 9));
                 buttons.push(b(cx + 2.0, y + 120.0, 98.0, "Themes", true, 10));
+                if self.profile_open {
+                    buttons.push(b(cx - 100.0, y + 144.0, 200.0, "Copy Friend Code", true, 11));
+                }
                 buttons
             }
             Mode::Select { worlds, selected } => {
@@ -3569,6 +3572,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 self.profile_open = !self.profile_open;
                 self.theme_open = false;
                 Action::None
+            }
+            (Mode::Main, Some(11)) => {
+                let dir = std::env::current_dir().unwrap_or_default();
+                let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_default();
+                if code.is_empty() { Action::None } else { Action::CopyText(code) }
             }
             (Mode::Main, Some(10)) => {
                 self.theme_open = true;
