@@ -1452,7 +1452,7 @@ impl Screen {
                     batch,
                     caret,
                     focused_at,
-                    &crate::lang::get_or("horizon.multiplayer.invite_code", "Invite Code"),
+                    "Friend Code or Invite Code",
                     code,
                     FRIEND_CODE,
                     max,
