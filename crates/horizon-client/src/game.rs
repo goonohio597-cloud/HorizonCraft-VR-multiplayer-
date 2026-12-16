@@ -13160,9 +13160,14 @@ impl Game<'_> {
             } => self.open_world(&folder, Some(&name), seed, creative, Some(&options))?,
             Action::Connect { address, lan } => {
                 if let Some(friend_id) = address.strip_prefix("horizon-friend:") {
-                    let code = self.presence.as_ref().ok_or("friend service is unavailable")?.join_friend(friend_id)?;
-                    let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
-                    self.connect_server_with_options(&address, &self.options.player_name(), None, false)?;
+                    let joined = self.presence.as_ref().ok_or("friend service is unavailable").and_then(|p| p.join_friend(friend_id));
+                    match joined {
+                        Ok(code) => {
+                            let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
+                            self.connect_server_with_options(&address, &self.options.player_name(), None, false)?;
+                        }
+                        Err(error) => self.system_message(Text::literal(format!("Could not join friend: {error}"))),
+                    }
                 } else {
                     self.connect_server_with_options(&address, &self.options.player_name(), None, lan)?
                 }
