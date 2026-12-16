@@ -1000,11 +1000,6 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) {
     // it opened, cut to the screen while none is open and to the one around it
     // otherwise; closing it puts the enclosing one back.
     let screen = [0, 0, batch.width as i32, batch.height as i32];
-    // The Quest title's theme preference lives beside options.txt in horizon.txt.
-    // Read it here so switching themes changes the actual renderer immediately.
-    let quest_glossy = cfg!(target_os = "android") && std::env::current_dir().ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join("horizon.txt")).ok())
-        .is_some_and(|prefs| prefs.lines().any(|line| line.trim() == "questMenuTheme:glossy"));
     let mut clips: Vec<(usize, [i32; 4])> = Vec::new();
     let mut tooltip = None;
     for d in draws {
@@ -1018,46 +1013,7 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) {
                 color,
             } => {
                 let name = format!("gui/sprites/{sprite}");
-                if quest_glossy
-                    && matches!(
-                        sprite.as_str(),
-                        "widget/button" | "widget/button_highlighted" | "widget/button_disabled"
-                    )
                 {
-                    // Quest-only Frutiger Aero treatment: a bright rounded white rim,
-                    // with a translucent aqua face. Keep the exact vanilla button bounds
-                    // and sprite so hit targets, labels and layout never move.
-                    crate::ui::nine_slice(
-                        batch,
-                        atlas,
-                        &name,
-                        *x as f32 - 1.0,
-                        *y as f32 - 1.0,
-                        *w as f32 + 2.0,
-                        *h as f32 + 2.0,
-                        crate::hud_layout::abgr(0xFFFFFFFF),
-                    );
-                    let tint = if *sprite == "widget/button_disabled" {
-                        // Muted icy blue glass while keeping disabled controls readable.
-                        0x98A9C9E8
-                    } else if *sprite == "widget/button_highlighted" {
-                        // Bright aqua-blue glass on hover/focus.
-                        0xE8BFFFFF
-                    } else {
-                        // Visible sky-blue fill beneath the glossy white outline.
-                        0xC0D8F4FF
-                    };
-                    crate::ui::nine_slice(
-                        batch,
-                        atlas,
-                        &name,
-                        *x as f32,
-                        *y as f32,
-                        *w as f32,
-                        *h as f32,
-                        crate::hud_layout::abgr(tint),
-                    );
-                } else {
                     crate::ui::nine_slice(
                         batch,
                         atlas,
