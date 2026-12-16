@@ -53,6 +53,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     private TextView badge, homeName, homeAccount;
     private SkinView homeSkin;
     private int shown;
+    private TextView friendCodeView, friendStatusView;
 
     private static final int PANEL = Ui.CARD;
     private static final int FIELD = Color.rgb(30, 30, 32);
@@ -143,17 +144,17 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         play.setShadowLayer(0, 0, 0, 0);
 
         // The menu's pages: each section its own scrolling page.
-        LinearLayout accountBox = page(), updatesBox = page(), settingsBox = page(), modsBox = page(), appearanceBox = page();
+        LinearLayout accountBox = page(), updatesBox = page(), settingsBox = page(), modsBox = page(), appearanceBox = page(), friendsBox = page();
         LinearLayout card = appearanceBox;
         Ui.section(card, Ui.t("Оформление", "Appearance"));
         card.addView(Ui.text(this, Ui.t(
                 "Выберите оформление лаунчера. Изменения сохраняются и не затрагивают меню Minecraft.",
                 "Choose the launcher's look. Your choice is saved and does not change Minecraft's in-game menus."),
                 13, Ui.MUTED, false));
-        final String[] themeNames = {"Blue", "Purple", "Pink", "Green", "Galaxy", "Ocean"};
+        final String[] themeNames = {"Blue", "Purple", "Pink", "Green", "Galaxy", "Ocean", "BYO Glossy"};
         final String[] themeDescriptions = {
             "Classic blue HorizonCraft", "Deep purple accent", "Bright pink accent",
-            "Fresh green accent", "Violet stars and nebula glow", "Deep blue water and bubbles"
+            "Fresh green accent", "Violet stars and nebula glow", "Deep blue water and bubbles", "Aqua glass panels with bright white bubble outlines"
         };
         for (int i = 0; i < themeNames.length; i++) {
             final int themeId = i;
@@ -167,6 +168,37 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             card.addView(themeButton, Ui.gap(this, 8));
             card.addView(Ui.text(this, themeDescriptions[i], 12, Ui.MUTED, false), Ui.gap(this, 3));
         }
+
+        card = friendsBox;
+        Ui.section(card, Ui.t("Профиль HorizonCraft", "HorizonCraft profile"));
+        card.addView(Ui.text(this, Ui.t("Ваш код друзей работает между игроками HorizonCraft VR. Microsoft/Xbox для этого не нужен.", "Your friend code works between HorizonCraft VR players. No Microsoft/Xbox account is required."), 13, Ui.MUTED, false));
+        friendStatusView = Ui.text(this, Ui.t("Подключаемся к сервису друзей…", "Connecting to friend service…"), 14, Ui.WARN, true);
+        card.addView(friendStatusView, Ui.gap(this, 12));
+        friendCodeView = Ui.text(this, "----------", 30, Ui.TEXT, true);
+        friendCodeView.setGravity(Gravity.CENTER);
+        friendCodeView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        friendCodeView.setLetterSpacing(0.12f);
+        friendCodeView.setPadding(p, Ui.dp(this, 16), p, Ui.dp(this, 16));
+        friendCodeView.setBackground(Ui.rounded(this, FIELD, Ui.GREEN_DARK, 12));
+        card.addView(friendCodeView, Ui.gap(this, 8));
+        Button friendCopy = Ui.button(this, Ui.t("Скопировать код", "Copy friend code"), true);
+        friendCopy.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                String value = friendCodeView.getText().toString();
+                if (value.matches("[A-Fa-f0-9]{10}")) {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("HorizonCraft friend code", value));
+                    friendStatusView.setText(Ui.t("Код скопирован.", "Friend code copied."));
+                }
+            }
+        });
+        card.addView(friendCopy, Ui.gap(this, 8));
+        Button friendRefresh = Ui.button(this, Ui.t("Повторить подключение", "Reconnect"), false);
+        friendRefresh.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { loadFriendCode(); }
+        });
+        card.addView(friendRefresh, Ui.gap(this, 6));
+        loadFriendCode();
 
         card = accountBox;
         Ui.section(card, Ui.t("Аккаунт Microsoft", "Microsoft account"));
@@ -527,8 +559,8 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         int sm = Ui.dp(this, 20);
         skinPage.setPadding(sm, sm, sm, sm);
         skinPage.addView(left, new FrameLayout.LayoutParams(-1, -1));
-        final View[] pages = {home, skinPage, wrap(settingsBox), wrap(appearanceBox), wrap(controlsPage()), wrap(modsBox), wrap(accountBox), wrap(updatesBox)};
-        final Ui.Glyph[] glyphs = {Ui.Glyph.HOME, Ui.Glyph.SKIN, Ui.Glyph.SETTINGS, Ui.Glyph.SETTINGS, Ui.Glyph.CONTROLS, Ui.Glyph.MODS, Ui.Glyph.ACCOUNT, Ui.Glyph.UPDATES};
+        final View[] pages = {home, skinPage, wrap(settingsBox), wrap(appearanceBox), wrap(controlsPage()), wrap(modsBox), wrap(friendsBox), wrap(accountBox), wrap(updatesBox)};
+        final Ui.Glyph[] glyphs = {Ui.Glyph.HOME, Ui.Glyph.SKIN, Ui.Glyph.SETTINGS, Ui.Glyph.SETTINGS, Ui.Glyph.CONTROLS, Ui.Glyph.MODS, Ui.Glyph.ACCOUNT, Ui.Glyph.ACCOUNT, Ui.Glyph.UPDATES};
         final String[] names = {
             Ui.t("Главная", "Home"),
             Ui.t("Скин", "Skin"),
@@ -536,6 +568,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             Ui.t("Оформление", "Appearance"),
             Ui.t("Управление", "Controls"),
             Ui.t("Моды и паки", "Mods & packs"),
+            Ui.t("Профиль и друзья", "Profile & friends"),
             Ui.t("Аккаунт", "Account"),
             Ui.t("Обновления", "Updates"),
         };
@@ -608,6 +641,99 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         refreshAccount();
         updateModel();
         showPreview();
+    }
+
+    /** Registers/reclaims this device's stable 10-character friend code off the UI thread. */
+    private void loadFriendCode() {
+        if (friendStatusView == null) return;
+        friendStatusView.setText(Ui.t("Подключаемся к сервису друзей…", "Connecting to friend service…"));
+        new Thread(new Runnable() {
+            public void run() {
+                String error = null;
+                String id = null;
+                try {
+                    File prefs = new File(dir, "horizon.txt");
+                    String oldId = readHorizonPreference(prefs, "friendsPlayerId");
+                    String oldToken = readHorizonPreference(prefs, "friendsPlayerToken");
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                            new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com/v1/register").openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(10000);
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    org.json.JSONObject request = new org.json.JSONObject();
+                    if (oldId != null && oldToken != null) {
+                        request.put("player_id", oldId);
+                        request.put("token", oldToken);
+                    }
+                    byte[] body = request.toString().getBytes(StandardCharsets.UTF_8);
+                    conn.setFixedLengthStreamingMode(body.length);
+                    try (java.io.OutputStream out = conn.getOutputStream()) { out.write(body); }
+                    int status = conn.getResponseCode();
+                    InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    if (stream != null) {
+                        try (InputStream in = stream) {
+                            byte[] buffer = new byte[2048]; int n;
+                            while ((n = in.read(buffer)) != -1) bytes.write(buffer, 0, n);
+                        }
+                    }
+                    org.json.JSONObject response = new org.json.JSONObject(bytes.toString("UTF-8"));
+                    if (status < 200 || status >= 300) throw new Exception(response.optString("error", "HTTP " + status));
+                    id = response.optString("player_id", "");
+                    String token = response.optString("token", "");
+                    if (!id.matches("[A-Fa-f0-9]{10}") || !token.matches("[A-Fa-f0-9]{64}"))
+                        throw new Exception("The friend service returned an invalid profile.");
+                    saveHorizonPreference(prefs, "friendsPlayerId", id);
+                    saveHorizonPreference(prefs, "friendsPlayerToken", token);
+                    conn.disconnect();
+                } catch (Exception e) {
+                    error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                }
+                final String resultId = id;
+                final String resultError = error;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (isFinishing() || friendStatusView == null) return;
+                        if (resultId != null) {
+                            friendCodeView.setText(resultId);
+                            friendStatusView.setText(Ui.t("Подключено · код сохранён на устройстве.", "Connected · code saved on this device."));
+                            friendStatusView.setTextColor(Ui.GREEN);
+                        } else {
+                            friendCodeView.setText("----------");
+                            friendStatusView.setText(Ui.t("Не удалось подключиться: ", "Could not connect: ") + resultError);
+                            friendStatusView.setTextColor(Ui.WARN);
+                        }
+                    }
+                });
+            }
+        }, "horizon-friend-profile").start();
+    }
+
+    private static String readHorizonPreference(File file, String key) {
+        try {
+            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                int split = line.indexOf(':');
+                if (split > 0 && line.substring(0, split).trim().equals(key)) return line.substring(split + 1).trim();
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static synchronized void saveHorizonPreference(File file, String key, String value) throws Exception {
+        java.util.LinkedHashMap<String, String> values = new java.util.LinkedHashMap<>();
+        if (file.isFile()) {
+            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                int split = line.indexOf(':');
+                if (split > 0) values.put(line.substring(0, split).trim(), line.substring(split + 1).trim());
+            }
+        }
+        values.put(key, value);
+        StringBuilder out = new StringBuilder();
+        for (java.util.Map.Entry<String, String> entry : values.entrySet())
+            out.append(entry.getKey()).append(':').append(entry.getValue()).append('\n');
+        Files.write(file.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /** The name on the home page's card: the typed one, else the game's own default. */
