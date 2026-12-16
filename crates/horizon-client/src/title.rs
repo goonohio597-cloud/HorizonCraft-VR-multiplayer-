@@ -2653,7 +2653,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         batch.text(atlas, "Menu appearance", px + 12.0, py + 12.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("Current: {}", if theme == "glossy" { "BYO Glossy / Frutiger Aero" } else { "Classic" }), px + 12.0, py + 34.0, 0xFF164D72, true);
                         batch.text(atlas, "Tap Themes again to switch styles", px + 12.0, py + 54.0, 0xFF164D72, true);
-                        batch.text(atlas, "Background color: aqua glass", px + 12.0, py + 73.0, 0xFF164D72, true);
+                        batch.text(atlas, "Change the glass color below", px + 12.0, py + 73.0, 0xFF164D72, true);
                         batch.text(atlas, "Press Back / B to close", px + 12.0, py + 91.0, 0xFF164D72, true);
                     }
                 }
