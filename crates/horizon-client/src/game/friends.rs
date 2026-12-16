@@ -50,6 +50,44 @@ fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_jso
     Ok(value)
 }
 impl Presence {
+    fn saved_ids(dir: &std::path::Path) -> Vec<String> {
+        horizon_client::ui_theme::preference(dir, "friendsSaved")
+            .unwrap_or_default().split(',').map(str::trim).filter(|v| v.len() == 10 && v.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_ascii_uppercase).collect()
+    }
+    fn save_ids(dir: &std::path::Path, ids: &[String]) {
+        horizon_client::ui_theme::set_preference(dir, "friendsSaved", Some(&ids.join(",")));
+    }
+    pub(super) fn add_friend(&self, code: &str) -> std::result::Result<(), String> {
+        let code = code.trim().to_ascii_uppercase();
+        if code.len() != 10 || !code.bytes().all(|b| b.is_ascii_hexdigit()) || code == self.id {
+            return Err("enter a valid 10-character friend code".into());
+        }
+        let dir = std::env::current_dir().map_err(|e| e.to_string())?;
+        let mut ids = Self::saved_ids(&dir);
+        if !ids.contains(&code) { ids.push(code.clone()); }
+        Self::save_ids(&dir, &ids);
+        presence_post(&self.base, &self.id, &self.token, "friend/add", serde_json::json!({"friend_id":code})).map(|_| ())
+    }
+    pub(super) fn remove_friend(&self, code: &str) -> std::result::Result<(), String> {
+        let code = code.trim().to_ascii_uppercase();
+        let dir = std::env::current_dir().map_err(|e| e.to_string())?;
+        let mut ids = Self::saved_ids(&dir);
+        ids.retain(|id| id != &code);
+        Self::save_ids(&dir, &ids);
+        presence_post(&self.base, &self.id, &self.token, "friend/remove", serde_json::json!({"friend_id":code})).map(|_| ())
+    }
+    pub(super) fn friend_statuses(&self) -> std::result::Result<Vec<(String, bool, bool)>, String> {
+        let value = presence_post(&self.base, &self.id, &self.token, "friends", serde_json::json!({}))?;
+        Ok(value["friends"].as_array().into_iter().flatten().filter_map(|f| Some((f["friend_id"].as_str()?.to_owned(), f["online"].as_bool()?, f["hosting"].as_bool()?))).collect())
+    }
+    pub(super) fn join_friend(&self, code: &str) -> std::result::Result<String, String> {
+        let code = code.trim().to_ascii_uppercase();
+        if !Self::saved_ids(&std::env::current_dir().map_err(|e| e.to_string())?).contains(&code) {
+            self.add_friend(&code)?;
+        }
+        let value = presence_post(&self.base, &self.id, &self.token, "join", serde_json::json!({"friend_id":code}))?;
+        value["join_code"].as_str().map(str::to_owned).ok_or_else(|| "friend is not hosting a world".into())
+    }
     pub(super) fn start() -> Option<Self> {
         let dir = std::env::current_dir().ok()?;
         // Built-in default: the multiplayer invite service URL is packaged with the app,
@@ -63,7 +101,12 @@ impl Presence {
         let id = horizon_client::ui_theme::preference(&dir, "friendsPlayerId");
         let token = horizon_client::ui_theme::preference(&dir, "friendsPlayerToken");
         let (id, token) = match (id, token) {
-            (Some(id), Some(token)) if !id.is_empty() && !token.is_empty() => (id, token),
+            (Some(id), Some(token)) if !id.is_empty() && !token.is_empty() => {
+                // Reclaim the same identity after a service restart using the bearer token.
+                let body = serde_json::json!({"player_id":id,"token":token}).to_string();
+                let _ = ureq::post(&format!("{base}/v1/register")).timeout(Duration::from_secs(3)).set("Content-Type", "application/json").send_string(&body);
+                (id, token)
+            }
             _ => {
                 let response = ureq::post(&format!("{base}/v1/register"))
                     .timeout(Duration::from_secs(3))
@@ -76,6 +119,10 @@ impl Presence {
                 (id, token)
             }
         };
+        // Restore locally saved friends after the service has restarted.
+        for friend in Self::saved_ids(&dir) {
+            let _ = presence_post(&base, &id, &token, "friend/add", serde_json::json!({"friend_id":friend}));
+        }
         let join_code = Arc::new(Mutex::new(None::<String>));
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, incoming) = mpsc::channel();
