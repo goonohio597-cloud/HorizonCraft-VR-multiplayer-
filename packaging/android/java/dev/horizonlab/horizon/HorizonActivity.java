@@ -1,4 +1,4 @@
-package dev.horizonlab.horizon;
+package com.goonohio.horizoncraftvr;
 
 import android.app.NativeActivity;
 import android.content.Context;
@@ -201,7 +201,7 @@ public class HorizonActivity extends NativeActivity {
     public void openGameFolder(final String rel) {
         runOnUiThread(new Runnable() {
             public void run() {
-                String authority = "dev.horizonlab.horizon.documents";
+                String authority = "com.goonohio.horizoncraftvr.documents";
                 android.net.Uri root = android.provider.DocumentsContract.buildRootUri(authority, "horizon");
                 java.util.List<android.content.Intent> tries = new java.util.ArrayList<>();
                 if (rel != null && !rel.isEmpty() && !rel.contains("..")) {
