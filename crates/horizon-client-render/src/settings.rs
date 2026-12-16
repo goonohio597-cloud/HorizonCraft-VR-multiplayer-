@@ -369,7 +369,6 @@ impl Settings {
             .parent()
             .map(|dir| crate::mod_list::ModList::load(&crate::logging::shared_dir(dir)))
             .unwrap_or_default();
-        let first_run = !path.exists();
         let mut settings = match fs::read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
@@ -393,11 +392,12 @@ impl Settings {
         // Horizon's own key bindings live in horizon-extras.txt, not in options.txt.
         let emote = settings.extras.emote_key.clone();
         settings.keys.set("key.emote", &emote);
-        // Only the first start's defaults: what the player sets afterwards stays.
+        // Android headsets and phones can be killed by the OS under sustained
+        // chunk/server memory pressure. Re-apply the low-memory device cap on
+        // every launch, including upgrades that already have a 12-chunk
+        // options.txt; players can still lower it further in Video Settings.
         #[cfg(target_os = "android")]
-        let settings = if first_run { settings.fit_phone() } else { settings };
-        #[cfg(not(target_os = "android"))]
-        let _ = first_run;
+        let settings = settings.fit_phone();
         settings.describe_for_crashes();
         // Options.load: the backend asked for at startup, what a restart is measured from.
         Self {
