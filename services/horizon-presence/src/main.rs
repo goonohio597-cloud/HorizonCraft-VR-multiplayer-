@@ -101,8 +101,6 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
     match (method, path) {
         ("GET", "/health") => response(&mut stream, "200 OK", json!({"ok":true})),
         ("POST", "/v1/register") => {
-            let id = match new_id(&s) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
-            let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
             let requested_id = body["player_id"].as_str().unwrap_or("").to_ascii_uppercase();
             let requested_token = body["token"].as_str().unwrap_or("");
             if let Some(player) = s.players.get_mut(&requested_id) {
