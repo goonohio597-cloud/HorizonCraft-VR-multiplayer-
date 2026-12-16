@@ -83,7 +83,7 @@ jobs:
             --output /tmp/horizon-jre.tar.xz
           echo "Downloaded Quest JRE SHA-256:"
           sha256sum /tmp/horizon-jre.tar.xz
-          echo "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd8f0c9bcbbce4c37  /tmp/horizon-jre.tar.xz" | sha256sum --check
+          echo "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37  /tmp/horizon-jre.tar.xz" | sha256sum --check
           mkdir -p /tmp/horizon-jre
           tar -xJf /tmp/horizon-jre.tar.xz -C /tmp/horizon-jre
           JAVA_HOME_ANDROID="$(find /tmp/horizon-jre -type f -path '*/bin/java' -print -quit | sed 's#/bin/java$##')"
