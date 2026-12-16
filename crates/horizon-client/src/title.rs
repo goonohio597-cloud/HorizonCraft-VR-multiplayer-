@@ -2641,8 +2641,16 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         batch.text(atlas, title, px + 12.0, py + 12.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("Friend code: {code}"), px + 12.0, py + 34.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("This session: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
-                        batch.text(atlas, "Use Friends to add or invite players", px + 12.0, py + 68.0, 0xFF164D72, true);
-                        batch.text(atlas, "Tap Profile again to copy your code", px + 12.0, py + 91.0, 0xFF164D72, true);
+                        let status = crate::ui_theme::preference(&dir, "friendsStatus").unwrap_or_default();
+                        let (online, hosting) = status.split(',').filter_map(|entry| {
+                            let mut fields = entry.split(':');
+                            let _id = fields.next()?;
+                            let online = fields.next()? == "1";
+                            let hosting = fields.next()? == "1";
+                            Some((online, hosting))
+                        }).fold((0usize, 0usize), |(o, h), (is_online, is_hosting)| (o + usize::from(is_online), h + usize::from(is_hosting)));
+                        batch.text(atlas, &format!("Friends: {online} online, {hosting} hosting"), px + 12.0, py + 68.0, 0xFF164D72, true);
+                        batch.text(atlas, "Friends button: add / join by code", px + 12.0, py + 91.0, 0xFF164D72, true);
                     } else {
                         let dir = std::env::current_dir().unwrap_or_default();
                         let theme = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
