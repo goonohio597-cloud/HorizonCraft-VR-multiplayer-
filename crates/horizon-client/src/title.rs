@@ -1854,6 +1854,8 @@ impl Title {
                 buttons.push(b(cx + 2.0, y + 120.0, 98.0, "Themes", true, 10));
                 if self.profile_open {
                     buttons.push(b(cx - 100.0, y + 144.0, 200.0, "Copy Friend Code", true, 11));
+                } else if self.theme_open {
+                    buttons.push(b(cx - 100.0, y + 144.0, 200.0, "Change Background Color", true, 12));
                 }
                 buttons
             }
@@ -2564,7 +2566,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     let panel_x = (w - panel_w) / 2.0;
                     let panel_y = (h / 4.0).floor() + 39.0;
                     batch.fill(atlas, panel_x - 2.0, panel_y - 2.0, panel_w + 4.0, panel_h + 4.0, 0xFFFFFFFF);
-                    batch.fill(atlas, panel_x, panel_y, panel_w, panel_h, 0x9ADAF5FF);
+                    let glass = match crate::ui_theme::preference(&theme_dir, "questMenuBg").as_deref() {
+                        Some("ocean") => 0x9A8AD9F2,
+                        Some("mint") => 0x9AE0F2D8,
+                        Some("violet") => 0x9AB9A4EE,
+                        _ => 0x9ADAF5FF,
+                    };
+                    batch.fill(atlas, panel_x, panel_y, panel_w, panel_h, glass);
                     batch.fill(atlas, panel_x + 3.0, panel_y + 3.0, panel_w - 6.0, 3.0, 0xC8FFFFFF);
                 }
                 draw_logo(atlas, batch, w);
@@ -3577,6 +3585,18 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 let dir = std::env::current_dir().unwrap_or_default();
                 let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_default();
                 if code.is_empty() { Action::None } else { Action::CopyText(code) }
+            }
+            (Mode::Main, Some(12)) => {
+                let dir = std::env::current_dir().unwrap_or_default();
+                let current = crate::ui_theme::preference(&dir, "questMenuBg").unwrap_or_else(|| "aqua".into());
+                let next = match current.as_str() {
+                    "aqua" => "ocean",
+                    "ocean" => "mint",
+                    "mint" => "violet",
+                    _ => "aqua",
+                };
+                crate::ui_theme::set_preference(&dir, "questMenuBg", Some(next));
+                Action::None
             }
             (Mode::Main, Some(10)) => {
                 self.theme_open = true;
