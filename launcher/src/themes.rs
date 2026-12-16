@@ -38,8 +38,24 @@ pub const FIRST_LIGHT: Theme = Theme {
     accent_hue: 246.,
 };
 
+/// Galaxy: a deep violet-blue nebula palette, with a cool lavender accent.
+pub const GALAXY: Theme = Theme {
+    id: "galaxy",
+    name: "Galaxy",
+    sky: [0x080617, 0x160b35, 0x281052, 0x48206f, 0x283b79, 0x101b42],
+    accent_hue: 278.,
+};
+
+/// Ocean: deep-sea navy, blue and teal, with a bright aqua accent.
+pub const OCEAN: Theme = Theme {
+    id: "ocean",
+    name: "Ocean",
+    sky: [0x041521, 0x073047, 0x07536a, 0x087b83, 0x20a6a0, 0x9bd9c8],
+    accent_hue: 184.,
+};
+
 /// The launcher themes past Horizon's own sky.
-pub const THEMES: [Theme; 1] = [FIRST_LIGHT];
+pub const THEMES: [Theme; 3] = [FIRST_LIGHT, GALAXY, OCEAN];
 
 /// The theme named `id` (`Settings::theme`); None for Horizon's own sky or a name this launcher
 /// doesn't know.
