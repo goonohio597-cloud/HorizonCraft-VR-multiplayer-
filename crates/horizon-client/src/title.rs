@@ -3545,10 +3545,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             }
         }
         if matches!(self.mode, Mode::Main) && self.profile_open {
-            if let Some((friend, true, _)) = self.profile_friend_rows.borrow().iter()
-                .find(|(_, _, [bx, by, bw, bh])| (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y))
-            {
-                return (Action::Connect { address: format!("horizon-friend:{friend}"), lan: false }, true);
+            if let Some(row) = self.profile_friend_rows.borrow().iter().find(|row| {
+                let rect = row.2;
+                x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]
+            }) {
+                if row.1 {
+                    return (Action::Connect { address: format!("horizon-friend:{}", row.0), lan: false }, true);
+                }
             }
         }
         if matches!(self.mode, Mode::Main) {
