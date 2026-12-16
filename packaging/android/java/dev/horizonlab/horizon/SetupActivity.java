@@ -261,14 +261,20 @@ public class SetupActivity extends Activity
             deleteTree(temp);
             if (!temp.mkdirs() && !temp.isDirectory()) throw new java.io.IOException("Could not create import folder");
             copyDocumentChildren(tree, source, temp);
-            if (!new File(temp, "horizon-resources.json").isFile() || !new File(temp, "facts.json").isFile())
-                throw new java.io.IOException("The selected folder is incomplete");
+            if (!new File(temp, "horizon-resources.json").isFile() || !new File(temp, "facts.json").isFile()
+                    || new File(temp, ".horizon-setup-incomplete").exists())
+                throw new java.io.IOException("The selected folder is incomplete or still being prepared");
             File old = new File(home, "resources.previous");
             deleteTree(old);
             if (target.exists() && !target.renameTo(old)) throw new java.io.IOException("Could not replace existing resources");
             if (!temp.renameTo(target)) {
                 if (old.exists()) old.renameTo(target);
                 throw new java.io.IOException("Could not finish installing imported resources");
+            }
+            if (nativeReady(home) != 1) {
+                deleteTree(target);
+                if (old.exists()) old.renameTo(target);
+                throw new java.io.IOException("The imported resources failed Horizon's readiness check; the previous files were restored");
             }
             deleteTree(old);
             showNote("Prepared game files imported. Starting HorizonCraft VR…");
