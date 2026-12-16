@@ -145,7 +145,16 @@ impl Presence {
             while !worker_stop.load(Ordering::Relaxed) {
                 let code = worker_code.lock().unwrap().clone();
                 if heartbeat.elapsed() >= Duration::from_secs(20) || published_code.as_ref() != Some(&code) {
-                    let _ = presence_post(&worker_base, &worker_id, &worker_token, "heartbeat", serde_json::json!({"join_code":code}));
+                    if presence_post(&worker_base, &worker_id, &worker_token, "heartbeat", serde_json::json!({"join_code":code})).is_err() {
+                        // Render can restart or sleep. Reclaim the stable friend ID with its
+                        // local bearer token, then restore the device-saved friend list.
+                        let body = serde_json::json!({"player_id":worker_id,"token":worker_token}).to_string();
+                        let _ = ureq::post(&format!("{worker_base}/v1/register")).timeout(Duration::from_secs(3)).set("Content-Type", "application/json").send_string(&body);
+                        for friend in Presence::saved_ids(&worker_dir) {
+                            let _ = presence_post(&worker_base, &worker_id, &worker_token, "friend/add", serde_json::json!({"friend_id":friend}));
+                        }
+                        let _ = presence_post(&worker_base, &worker_id, &worker_token, "heartbeat", serde_json::json!({"join_code":code}));
+                    }
                     published_code = Some(code);
                     heartbeat = Instant::now();
                 }
