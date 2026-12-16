@@ -11,12 +11,16 @@
 //! function draws and hit-tests, so they never disagree.
 use crate::hud::{HudAtlas, HudBatch, Rect};
 use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _};
-use std::{cell::RefCell, collections::HashMap, path::Path};
+use std::{cell::RefCell, collections::HashMap, path::Path, sync::Mutex};
+
+/// Serialize background presence writes with menu theme and profile preferences.
+static PREFERENCE_LOCK: Mutex<()> = Mutex::new(());
 
 /// A Horizon-only preference from `horizon.txt` beside `options.txt`
 /// (`key:value` lines), so vanilla's options file stays exactly as vanilla
 /// writes it.
 pub fn preference(dir: &Path, key: &str) -> Option<String> {
+    let _guard = PREFERENCE_LOCK.lock().ok()?;
     let text = std::fs::read_to_string(dir.join("horizon.txt")).ok()?;
     text.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
@@ -25,6 +29,7 @@ pub fn preference(dir: &Path, key: &str) -> Option<String> {
 }
 /// Set (or with None remove) one preference, keeping the others.
 pub fn set_preference(dir: &Path, key: &str, value: Option<&str>) {
+    let Ok(_guard) = PREFERENCE_LOCK.lock() else { return; };
     let text = std::fs::read_to_string(dir.join("horizon.txt")).unwrap_or_default();
     let mut lines: Vec<String> = text
         .lines()
