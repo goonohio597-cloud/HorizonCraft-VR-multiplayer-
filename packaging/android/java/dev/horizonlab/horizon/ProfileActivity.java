@@ -53,7 +53,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     private TextView badge, homeName, homeAccount;
     private SkinView homeSkin;
     private int shown;
-    private TextView friendCodeView, friendStatusView;
+    private TextView friendCodeView, friendStatusView, friendListView;
 
     private static final int PANEL = Ui.CARD;
     private static final int FIELD = Color.rgb(30, 30, 32);
@@ -223,6 +223,10 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             }
         });
         card.addView(addFriend, Ui.gap(this, 6));
+        friendListView = Ui.text(this, "No friends added yet.", 13, Ui.TEXT, false);
+        friendListView.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+        friendListView.setBackground(Ui.rounded(this, FIELD, Ui.EDGE, 8));
+        card.addView(friendListView, Ui.gap(this, 8));
         Button friendRefresh = Ui.button(this, Ui.t("Повторить подключение", "Reconnect"), false);
         friendRefresh.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { loadFriendCode(); }
@@ -743,6 +747,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                             friendCodeView.setText(resultId);
                             friendStatusView.setText(Ui.t("Подключено · код сохранён на устройстве.", "Connected · code saved on this device."));
                             friendStatusView.setTextColor(Ui.GREEN);
+                            refreshFriendList();
                         } else {
                             // Keep a previously issued code visible while the service is offline.
                             if (!hasCachedProfile) friendCodeView.setText("----------");
@@ -806,6 +811,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                         if (resultError == null) {
                             friendStatusView.setText(Ui.t("Друг добавлен: ", "Friend added: ") + friend);
                             friendStatusView.setTextColor(Ui.GREEN);
+                            refreshFriendList();
                         } else {
                             friendStatusView.setText(Ui.t("Не удалось добавить: ", "Could not add friend: ") + resultError);
                             friendStatusView.setTextColor(Ui.WARN);
@@ -814,6 +820,107 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 });
             }
         }, "horizon-add-friend").start();
+    }
+
+    /** Rebuilds the service-side friend list from the device's durable saved codes, then fetches presence. */
+    private void refreshFriendList() {
+        if (friendListView == null) return;
+        final File prefs = new File(dir, "horizon.txt");
+        final String id = readHorizonPreference(prefs, "friendsPlayerId");
+        final String token = readHorizonPreference(prefs, "friendsPlayerToken");
+        final String saved = readHorizonPreference(prefs, "friendsSaved");
+        if (id == null || token == null) {
+            friendListView.setText("Add friends by their 10-character code. Your saved friends will appear here.");
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                String display = null;
+                try {
+                    org.json.JSONArray ids = new org.json.JSONArray();
+                    if (saved != null) for (String value : saved.split(",")) {
+                        String friend = value.trim().toUpperCase(java.util.Locale.ROOT);
+                        if (friend.matches("[A-F0-9]{10}") && !friend.equalsIgnoreCase(id)) ids.put(friend);
+                    }
+                    org.json.JSONObject auth = new org.json.JSONObject();
+                    auth.put("player_id", id);
+                    auth.put("token", token);
+                    org.json.JSONObject sync = new org.json.JSONObject(auth.toString());
+                    sync.put("friend_ids", ids);
+                    postFriendService("/v1/friends/sync", sync);
+                    org.json.JSONObject response = postFriendService("/v1/friends", auth);
+                    org.json.JSONArray friends = response.optJSONArray("friends");
+                    StringBuilder lines = new StringBuilder();
+                    int online = 0;
+                    if (friends != null) for (int i = 0; i < friends.length(); i++) {
+                        org.json.JSONObject friend = friends.optJSONObject(i);
+                        if (friend == null) continue;
+                        String code = friend.optString("friend_id", "");
+                        boolean isOnline = friend.optBoolean("online", false);
+                        boolean hosting = friend.optBoolean("hosting", false);
+                        if (isOnline) online++;
+                        if (lines.length() > 0) lines.append("\n");
+                        lines.append(code).append("  ·  ").append(hosting ? "Hosting a world" : isOnline ? "Online" : "Offline");
+                    }
+                    display = lines.length() == 0 ? "No friends added yet." :
+                            "Friends (" + online + " online)\n" + lines;
+                    saveHorizonPreference(prefs, "friendsStatus", buildFriendStatus(friends));
+                } catch (Exception e) {
+                    StringBuilder fallback = new StringBuilder("Saved friends · status unavailable");
+                    if (saved != null) for (String value : saved.split(",")) {
+                        String friend = value.trim();
+                        if (friend.matches("[A-Fa-f0-9]{10}")) fallback.append("\n").append(friend.toUpperCase(java.util.Locale.ROOT)).append("  ·  Offline");
+                    }
+                    display = fallback.toString();
+                }
+                final String result = display;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!isFinishing() && friendListView != null) friendListView.setText(result);
+                    }
+                });
+            }
+        }, "horizon-friend-list").start();
+    }
+
+    private org.json.JSONObject postFriendService(String path, org.json.JSONObject body) throws Exception {
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com" + path).openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(25000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json");
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+        conn.setFixedLengthStreamingMode(bytes.length);
+        try (java.io.OutputStream out = conn.getOutputStream()) { out.write(bytes); }
+        int status = conn.getResponseCode();
+        InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+        ByteArrayOutputStream responseBytes = new ByteArrayOutputStream();
+        if (stream != null) try (InputStream in = stream) {
+            byte[] buffer = new byte[1024]; int n;
+            while ((n = in.read(buffer)) != -1) responseBytes.write(buffer, 0, n);
+        }
+        conn.disconnect();
+        org.json.JSONObject response = new org.json.JSONObject(responseBytes.toString("UTF-8"));
+        if (status < 200 || status >= 300)
+            throw new Exception(response.optString("error", "HTTP " + status));
+        return response;
+    }
+
+    private static String buildFriendStatus(org.json.JSONArray friends) {
+        StringBuilder out = new StringBuilder();
+        if (friends != null) for (int i = 0; i < friends.length(); i++) {
+            org.json.JSONObject friend = friends.optJSONObject(i);
+            if (friend == null) continue;
+            String id = friend.optString("friend_id", "");
+            if (!id.matches("[A-Fa-f0-9]{10}")) continue;
+            if (out.length() > 0) out.append(",");
+            out.append(id.toUpperCase(java.util.Locale.ROOT)).append(":")
+                    .append(friend.optBoolean("online", false) ? "1" : "0").append(":")
+                    .append(friend.optBoolean("hosting", false) ? "1" : "0");
+        }
+        return out.toString();
     }
 
     private static String readHorizonPreference(File file, String key) {
