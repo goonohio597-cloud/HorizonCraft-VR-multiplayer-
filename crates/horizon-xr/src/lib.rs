@@ -195,8 +195,9 @@ struct Xr {
     session: Option<Session>,
     /// The compositor sharpens the eyes' layer (`XR_FB_composition_layer_settings`).
     sharpen: bool,
-    /// Application SpaceWarp (`XR_FB_space_warp`): on unless `HORIZON_XR_SPACEWARP=0`
-    /// (the launcher's `spacewarp=0`).
+    /// Application SpaceWarp (`XR_FB_space_warp`): opt-in only. On Quest 2, reprojection
+    /// artifacts can look like moving/pixelated patches during head motion; enable explicitly
+    /// with `HORIZON_XR_SPACEWARP=1` after validating the device/runtime combination.
     space_warp: bool,
 }
 
@@ -302,7 +303,8 @@ struct Session {
     /// no compositor layer for it then.
     panel_in_eyes: bool,
     /// Frame pacing (`Pace`), the last drawn frame's views (shown again between drawn frames)
-    /// and the renderer's queue.
+    /// and the renderer's queue. Repeated-frame reprojection is opt-in because head motion can
+    /// expose stale-image artifacts on mobile XR runtimes.
     pace: Pace,
     last_views: Vec<xr::View>,
     /// The last drawn frame's body yaw (degrees), display time (ns) and head position, and
@@ -583,8 +585,12 @@ fn open_instance(ctx: &Context) -> Result<(wgpu::Instance, wgpu::Adapter), Strin
     // The display's refresh rate the player picked (`set_refresh_rate`).
     wanted.fb_display_refresh_rate = available.fb_display_refresh_rate;
     // Application SpaceWarp: half the frames drawn, the rest made up by the headset.
+    // Keep SpaceWarp disabled by default. It synthesizes intermediate frames from motion
+    // vectors/depth; on some Quest 2 runtime/driver combinations this can produce localized
+    // wobbling, rotating or flickering pixel regions as the head moves. It remains opt-in
+    // for users who have confirmed it works on their headset.
     wanted.fb_space_warp =
-        available.fb_space_warp && std::env::var("HORIZON_XR_SPACEWARP").as_deref() != Ok("0");
+        available.fb_space_warp && std::env::var("HORIZON_XR_SPACEWARP").as_deref() == Ok("1");
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
@@ -795,7 +801,7 @@ struct Pace {
 impl Pace {
     fn new() -> Self {
         Pace {
-            on: std::env::var("HORIZON_XR_PACE").as_deref() != Ok("off"),
+            on: std::env::var("HORIZON_XR_PACE").as_deref() == Ok("on"),
             every: 1,
             count: 0,
             gpu_ms: 0.0,
