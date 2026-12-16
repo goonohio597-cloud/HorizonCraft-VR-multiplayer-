@@ -37,7 +37,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Install Android SDK and NDK
         run: |
@@ -71,6 +71,83 @@ jobs:
           unzip -q /tmp/openxr-loader.aar -d /tmp/openxr-loader
           test -s /tmp/openxr-loader/jni/arm64-v8a/libopenxr_loader.so
           echo "OPENXR_LOADER=/tmp/openxr-loader/jni/arm64-v8a/libopenxr_loader.so" >> "$GITHUB_ENV"
+
+      - name: Build APK auto-preparation assets
+        run: |
+          set -euo pipefail
+          ASSETS="$GITHUB_WORKSPACE/target/android/apk-assets"
+          mkdir -p "$ASSETS/horizon-jre" "$ASSETS/horizon-prepare"
+          # Java 25 runtime for Quest 2 (ARM64), pinned to the upstream release checksum.
+          curl --fail --location --retry 3 \
+            https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre25/jre25-android-arm64.tar.xz \
+            --output /tmp/horizon-jre.tar.xz
+          echo "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd8f0c9bcbbce4c37  /tmp/horizon-jre.tar.xz" | sha256sum --check
+          mkdir -p /tmp/horizon-jre
+          tar -xJf /tmp/horizon-jre.tar.xz -C /tmp/horizon-jre
+          JAVA_HOME_ANDROID="$(find /tmp/horizon-jre -type f -path '*/bin/java' -print -quit | sed 's#/bin/java$##')"
+          test -n "$JAVA_HOME_ANDROID"
+          test -s "$JAVA_HOME_ANDROID/lib/server/libjvm.so"
+          cp -a "$JAVA_HOME_ANDROID/." "$ASSETS/horizon-jre/"
+
+          # Download the exact Mojang-pinned client, server and libraries, then compile
+          # Horizon's own exporter classes on the CI JDK. No Minecraft binaries are bundled.
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request
+          root = pathlib.Path("target/android/prepare-inputs")
+          libs = root / "libraries"
+          libs.mkdir(parents=True, exist_ok=True)
+          def get(url, path, sha1):
+              path.parent.mkdir(parents=True, exist_ok=True)
+              if path.exists() and hashlib.sha1(path.read_bytes()).hexdigest() == sha1:
+                  return
+              tmp = path.with_suffix(path.suffix + ".part")
+              urllib.request.urlretrieve(url, tmp)
+              got = hashlib.sha1(tmp.read_bytes()).hexdigest()
+              if got != sha1:
+                  tmp.unlink(missing_ok=True)
+                  raise SystemExit(f"SHA-1 mismatch for {url}: {got} != {sha1}")
+              tmp.replace(path)
+          lock = json.loads(pathlib.Path("research-lock.json").read_text())["minecraft"]
+          version = lock["version"]
+          version_url = f"https://piston-meta.mojang.com/v1/packages/{lock['manifest_sha1']}/{version}.json"
+          version_path = root / "version.json"
+          get(version_url, version_path, lock["manifest_sha1"])
+          manifest = json.loads(version_path.read_text())
+          client = manifest["downloads"]["client"]
+          get(client["url"], root / "client.jar", lock["client_sha1"])
+          server_url = f"https://piston-data.mojang.com/v1/objects/{lock['server_sha1']}/server.jar"
+          get(server_url, root / "server.jar", lock["server_sha1"])
+          for lib in manifest.get("libraries", []):
+              downloads = lib.get("downloads", {})
+              candidates = list(downloads.get("classifiers", {}).values())
+              if downloads.get("artifact"):
+                  candidates.append(downloads["artifact"])
+              for artifact in candidates:
+                  if all(k in artifact for k in ("path", "url", "sha1")):
+                      rel = pathlib.PurePosixPath(artifact["path"])
+                      if rel.is_absolute() or ".." in rel.parts:
+                          raise SystemExit(f"Unsafe Mojang library path: {rel}")
+                      get(artifact["url"], libs.joinpath(*rel.parts), artifact["sha1"])
+          PY
+          cargo run --locked -p horizon-prepare -- \
+            --prepare --root . \
+            --version-json target/android/prepare-inputs/version.json \
+            --client-jar target/android/prepare-inputs/client.jar \
+            --server-jar target/android/prepare-inputs/server.jar \
+            --libraries-dir target/android/prepare-inputs/libraries \
+            --output target/android/prepare-inputs/resources
+
+          # Runtime root must mirror the paths used by exporters::key()/classes().
+          PREPARE="$ASSETS/horizon-prepare"
+          mkdir -p "$PREPARE/crates/horizon-prepare/src" "$PREPARE/mods/horizon/src/test/java/dev/horizonlab"
+          cp research-lock.json "$PREPARE/research-lock.json"
+          cp crates/horizon-prepare/src/exporters.rs "$PREPARE/crates/horizon-prepare/src/exporters.rs"
+          cp -a exporters "$PREPARE/exporters"
+          cp -a mods/horizon/src/test/java/dev/horizonlab/parity "$PREPARE/mods/horizon/src/test/java/dev/horizonlab/parity"
+          test -s "$PREPARE/exporters/manifest.json"
+          test -s "$ASSETS/horizon-jre/bin/java"
+          echo "HORIZON_APK_ASSETS=$ASSETS" >> "$GITHUB_ENV"
+          du -sh "$ASSETS"
 
       - name: Build APK
         run: PROFILE=fast ./packaging/android/build_apk.sh
