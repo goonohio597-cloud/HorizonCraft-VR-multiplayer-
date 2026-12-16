@@ -408,6 +408,9 @@ pub struct Title {
     /// The prepared resource root: the flat preset list and block registry.
     resources: PathBuf,
     pub started: std::time::Instant,
+    /// Quest title overlays opened from the additional launcher row.
+    profile_open: bool,
+    theme_open: bool,
     search: String,
     search_focused: bool,
     /// The focused text field's cursor, selection and scroll.
@@ -778,6 +781,8 @@ impl Title {
             saves,
             resources: resources.to_owned(),
             started: now,
+            profile_open: false,
+            theme_open: false,
             search: String::new(),
             search_focused: false,
             caret: RefCell::default(),
@@ -1845,6 +1850,8 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
+                buttons.push(b(cx - 100.0, y + 120.0, 98.0, "Profile", true, 9));
+                buttons.push(b(cx + 2.0, y + 120.0, 98.0, "Themes", true, 10));
                 buttons
             }
             Mode::Select { worlds, selected } => {
@@ -2603,6 +2610,32 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     text = text.underlined();
                 }
                 batch.text_styled(atlas, &text, rect[0], rect[1], u32::MAX, true);
+                if self.profile_open || self.theme_open {
+                    let (pw, ph) = (236.0f32, 112.0f32);
+                    let (px, py) = ((w - pw) / 2.0, (h - ph) / 2.0);
+                    batch.fill(atlas, px - 2.0, py - 2.0, pw + 4.0, ph + 4.0, 0xFFFFFFFF);
+                    batch.fill(atlas, px, py, pw, ph, 0xE8DDF5FF);
+                    batch.fill(atlas, px + 2.0, py + 2.0, pw - 4.0, 2.0, 0xFFFFFFFF);
+                    if self.profile_open {
+                        let dir = std::env::current_dir().unwrap_or_default();
+                        let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_else(|| "Connecting…".into());
+                        let elapsed = self.started.elapsed().as_secs();
+                        let title = "HorizonCraft Profile";
+                        batch.text(atlas, title, px + 12.0, py + 12.0, 0xFF164D72, true);
+                        batch.text(atlas, &format!("Friend code: {code}"), px + 12.0, py + 34.0, 0xFF164D72, true);
+                        batch.text(atlas, &format!("This session: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
+                        batch.text(atlas, "Use Friends to add or invite players", px + 12.0, py + 68.0, 0xFF164D72, true);
+                        batch.text(atlas, "Press Back / B to close", px + 12.0, py + 91.0, 0xFF164D72, true);
+                    } else {
+                        let dir = std::env::current_dir().unwrap_or_default();
+                        let theme = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
+                        batch.text(atlas, "Menu appearance", px + 12.0, py + 12.0, 0xFF164D72, true);
+                        batch.text(atlas, &format!("Current: {}", if theme == "glossy" { "BYO Glossy / Frutiger Aero" } else { "Classic" }), px + 12.0, py + 34.0, 0xFF164D72, true);
+                        batch.text(atlas, "Tap Themes again to switch styles", px + 12.0, py + 54.0, 0xFF164D72, true);
+                        batch.text(atlas, "Background color: aqua glass", px + 12.0, py + 73.0, 0xFF164D72, true);
+                        batch.text(atlas, "Press Back / B to close", px + 12.0, py + 91.0, 0xFF164D72, true);
+                    }
+                }
             }
             Mode::Select { worlds, selected } => {
                 crate::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, false);
@@ -3522,6 +3555,21 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     }
     fn click_action(&mut self, x: f32, y: f32, (w, h): (f32, f32), hit: Option<u8>) -> Action {
         match (&mut self.mode, hit) {
+            (Mode::Main, Some(9)) => {
+                self.profile_open = !self.profile_open;
+                self.theme_open = false;
+                Action::None
+            }
+            (Mode::Main, Some(10)) => {
+                self.theme_open = !self.theme_open;
+                self.profile_open = false;
+                if self.theme_open {
+                    let dir = std::env::current_dir().unwrap_or_default();
+                    let current = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
+                    crate::ui_theme::set_preference(&dir, "questMenuTheme", Some(if current == "glossy" { "classic" } else { "glossy" }));
+                }
+                Action::None
+            }
             (Mode::Main, Some(1)) => {
                 // The title button is no longer part of the world-select screen.
                 // Clear it so Enter can activate the selected world after a
@@ -4655,6 +4703,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         }
     }
     pub fn escape(&mut self) {
+        if self.profile_open || self.theme_open {
+            self.profile_open = false;
+            self.theme_open = false;
+            return;
+        }
         // GenericMessageScreen.shouldCloseOnEsc is false: the preparing
         // read takes no input, the player's options survive it.
         if self.preparing {
