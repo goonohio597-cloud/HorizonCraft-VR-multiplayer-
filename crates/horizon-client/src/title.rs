@@ -1854,8 +1854,6 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
-                buttons.push(b(cx - 100.0, y + 120.0, 98.0, if self.profile_open { "Copy Code" } else { "Profile" }, true, 9));
-                buttons.push(b(cx + 2.0, y + 120.0, 98.0, "Themes", true, 10));
                 buttons
             }
             Mode::Select { worlds, selected } => {
