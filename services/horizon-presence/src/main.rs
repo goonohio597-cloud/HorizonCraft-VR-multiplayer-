@@ -105,6 +105,13 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
             let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
             let requested_id = body["player_id"].as_str().unwrap_or("").to_ascii_uppercase();
             let requested_token = body["token"].as_str().unwrap_or("");
+            if let Some(player) = s.players.get_mut(&requested_id) {
+                if requested_id.len() == 10 && player.token == requested_token {
+                    player.seen = Instant::now();
+                    response(&mut stream, "200 OK", json!({"player_id":requested_id,"token":requested_token}));
+                    return;
+                }
+            }
             let (id, token) = if requested_id.len() == 10
                 && requested_id.bytes().all(|b| b.is_ascii_hexdigit())
                 && requested_token.len() == 64
