@@ -13146,8 +13146,8 @@ impl Game<'_> {
             Action::AddFriend(code) => {
                 let result = self.presence.as_ref().map_or_else(|| Err("friend service is unavailable".to_owned()), |p| p.add_friend(&code));
                 match result {
-                    Ok(()) => self.system_message(Text::literal(format!("Added {code} to your friends."))),
-                    Err(e) => self.system_message(Text::literal(format!("Couldn't add friend: {e}"))),
+                    Ok(()) => self.system_message(horizon_client::text::Text::literal(format!("Added {code} to your friends."))),
+                    Err(e) => self.system_message(horizon_client::text::Text::literal(format!("Couldn't add friend: {e}"))),
                 }
             }
             Action::Play { folder } => self.open_world(&folder, None, None, false, None)?,
@@ -13166,7 +13166,7 @@ impl Game<'_> {
                             let address = format!("{}{code}", horizon_friends::ADDRESS_PREFIX);
                             self.connect_server_with_options(&address, &self.options.player_name(), None, false)?;
                         }
-                        Err(error) => self.system_message(Text::literal(format!("Could not join friend: {error}"))),
+                        Err(error) => self.system_message(horizon_client::text::Text::literal(format!("Could not join friend: {error}"))),
                     }
                 } else {
                     self.connect_server_with_options(&address, &self.options.player_name(), None, lan)?
