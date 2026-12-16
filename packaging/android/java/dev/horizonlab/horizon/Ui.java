@@ -108,6 +108,10 @@ final class Ui {
 
     /** A pressable background: `fill` with a ripple, lighter under the pointer. */
     static Drawable pressable(Context c, int fill, int stroke, float radius) {
+        if (THEME == 6) {
+            fill = Color.argb(150, Color.red(fill), Color.green(fill), Color.blue(fill));
+            stroke = Color.argb(235, 255, 255, 255);
+        }
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {-android.R.attr.state_enabled}, rounded(c, shade(fill, 0.6f), stroke == 0 ? 0 : shade(stroke, 0.7f), radius));
         states.addState(new int[] {android.R.attr.state_hovered}, rounded(c, shade(fill, 1.25f), stroke == 0 ? 0 : TEXT, radius));
