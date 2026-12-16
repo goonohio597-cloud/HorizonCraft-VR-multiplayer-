@@ -7,6 +7,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.os.Bundle;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -16,6 +17,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 /**
  * The launcher activity. Starts the game when the resources are ready; otherwise shows the
@@ -38,7 +41,8 @@ public class SetupActivity extends Activity
     private String home;
     private TextView stage, detail, note;
     private Ui.Bar bar;
-    private Button button, profile;
+    private Button button, profile, importDerived;
+    private static final int PICK_DERIVED = 41;
     private final Handler handler = new Handler();
     private long lastBytes = -1, lastTime;
     private double speed;
@@ -87,6 +91,11 @@ public class SetupActivity extends Activity
         button = Ui.button(this, Ui.t("Скачать файлы игры", "Download game files"), true);
         button.setOnClickListener(this);
         card.addView(button, Ui.gap(this, 18));
+        importDerived = Ui.button(this, Ui.t("Импортировать данные из Horizon", "Import existing Horizon data"), false);
+        importDerived.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { chooseDerived(); }
+        });
+        card.addView(importDerived, Ui.gap(this, 8));
         bar = new Ui.Bar(this);
         bar.setVisibility(View.GONE);
         card.addView(bar, Ui.gap(this, 18));
@@ -121,6 +130,47 @@ public class SetupActivity extends Activity
         }
         if (nativeStatus().contains("\trun\t")) {
             running();
+        }
+    }
+
+    private void chooseDerived() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        try {
+            startActivityForResult(pick, PICK_DERIVED);
+        } catch (Exception e) {
+            showNote(Ui.t("Не удалось открыть выбор файлов: ", "Could not open the file picker: ") + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_DERIVED || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        File partial = new File(home, "horizon-derived.zip.part");
+        File target = new File(home, "horizon-derived.zip");
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             FileOutputStream out = new FileOutputStream(partial, false)) {
+            if (in == null) throw new java.io.IOException("The selected file could not be opened");
+            byte[] first = new byte[2];
+            int n = in.read(first);
+            if (n != 2 || first[0] != 80 || first[1] != 75) {
+                throw new java.io.IOException("The selected file is not a ZIP archive");
+            }
+            out.write(first);
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            out.flush();
+            if (target.exists() && !target.delete()) throw new java.io.IOException("Could not replace the old data file");
+            if (!partial.renameTo(target)) throw new java.io.IOException("Could not save the data file");
+            showNote(Ui.t("Данные Horizon импортированы. Начинаю подготовку игры…", "Horizon data imported. Starting game setup…"));
+            begin();
+        } catch (Exception e) {
+            partial.delete();
+            showNote(Ui.t("Не удалось импортировать файл: ", "Could not import that file: ") + e.getMessage());
         }
     }
 
