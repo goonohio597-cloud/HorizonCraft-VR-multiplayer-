@@ -1011,16 +1011,55 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) {
                 w,
                 h,
                 color,
-            } => crate::ui::nine_slice(
-                batch,
-                atlas,
-                &format!("gui/sprites/{sprite}"),
-                *x as f32,
-                *y as f32,
-                *w as f32,
-                *h as f32,
-                crate::hud_layout::abgr(*color as u32),
-            ),
+            } => {
+                let name = format!("gui/sprites/{sprite}");
+                if cfg!(target_os = "android")
+                    && matches!(
+                        sprite.as_str(),
+                        "widget/button" | "widget/button_highlighted" | "widget/button_disabled"
+                    )
+                {
+                    // Quest-only Frutiger Aero treatment: a bright rounded white rim,
+                    // with a translucent aqua face. Keep the exact vanilla button bounds
+                    // and sprite so hit targets, labels and layout never move.
+                    crate::ui::nine_slice(
+                        batch,
+                        atlas,
+                        &name,
+                        *x as f32 - 1.0,
+                        *y as f32 - 1.0,
+                        *w as f32 + 2.0,
+                        *h as f32 + 2.0,
+                        crate::hud_layout::abgr(0xFFFFFFFF),
+                    );
+                    let tint = if *sprite == "widget/button_disabled" {
+                        0x90B8DCE4
+                    } else {
+                        0xB8B8F5FF
+                    };
+                    crate::ui::nine_slice(
+                        batch,
+                        atlas,
+                        &name,
+                        *x as f32,
+                        *y as f32,
+                        *w as f32,
+                        *h as f32,
+                        crate::hud_layout::abgr(tint),
+                    );
+                } else {
+                    crate::ui::nine_slice(
+                        batch,
+                        atlas,
+                        &name,
+                        *x as f32,
+                        *y as f32,
+                        *w as f32,
+                        *h as f32,
+                        crate::hud_layout::abgr(*color as u32),
+                    );
+                }
+            },
             Draw::Blit {
                 texture,
                 x,
