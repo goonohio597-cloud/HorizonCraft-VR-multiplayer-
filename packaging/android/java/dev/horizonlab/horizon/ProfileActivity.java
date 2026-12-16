@@ -762,6 +762,50 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         }, "horizon-friend-profile").start();
     }
 
+    /** Refreshes the local identity with the service immediately before an authenticated action.
+     * Render's free instance can restart and lose its in-memory player table; re-registering the
+     * saved ID/token restores the same identity when that ID is available. */
+    private String[] registerFriendProfile(File prefs) throws Exception {
+        String oldId = readHorizonPreference(prefs, "friendsPlayerId");
+        String oldToken = readHorizonPreference(prefs, "friendsPlayerToken");
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com/v1/register").openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(45000);
+            conn.setReadTimeout(60000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            org.json.JSONObject request = new org.json.JSONObject();
+            if (oldId != null && oldToken != null) {
+                request.put("player_id", oldId);
+                request.put("token", oldToken);
+            }
+            byte[] requestBytes = request.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(requestBytes.length);
+            try (java.io.OutputStream out = conn.getOutputStream()) { out.write(requestBytes); }
+            int status = conn.getResponseCode();
+            InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+            ByteArrayOutputStream responseBytes = new ByteArrayOutputStream();
+            if (stream != null) try (InputStream in = stream) {
+                byte[] buffer = new byte[1024]; int n;
+                while ((n = in.read(buffer)) != -1) responseBytes.write(buffer, 0, n);
+            }
+            org.json.JSONObject response = new org.json.JSONObject(responseBytes.toString("UTF-8"));
+            if (status < 200 || status >= 300)
+                throw new Exception(response.optString("error", "Friend service HTTP " + status));
+            String id = response.optString("player_id", "");
+            String token = response.optString("token", "");
+            if (!id.matches("[A-Fa-f0-9]{10}") || !token.matches("[A-Fa-f0-9]{64}"))
+                throw new Exception("The friend service returned an invalid profile.");
+            saveHorizonPreference(prefs, "friendsPlayerId", id);
+            saveHorizonPreference(prefs, "friendsPlayerToken", token);
+            return new String[] {id, token};
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     private void addFriendCode(final String friend) {
         friendStatusView.setText(Ui.t("Добавляем друга…", "Adding friend…"));
         new Thread(new Runnable() {
@@ -769,9 +813,11 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 String error = null;
                 try {
                     File prefs = new File(dir, "horizon.txt");
-                    String id = readHorizonPreference(prefs, "friendsPlayerId");
-                    String token = readHorizonPreference(prefs, "friendsPlayerToken");
-                    if (id == null || token == null) throw new Exception("Create your friend code first.");
+                    // Re-register first so a sleeping/restarted presence service cannot leave
+                    // the add request using a stale in-memory session token.
+                    String[] profile = registerFriendProfile(prefs);
+                    String id = profile[0];
+                    String token = profile[1];
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
                             new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com/v1/friend/add").openConnection();
                     conn.setRequestMethod("POST");
