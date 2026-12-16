@@ -134,7 +134,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
             s.players.insert(id.clone(), Player { token: token.clone(), seen: Instant::now(), join_code: None, inbox: VecDeque::new(), friends: Vec::new() });
             response(&mut stream, "200 OK", json!({"player_id":id,"token":token}));
         }
-        ("POST", "/v1/friend/add") | ("POST", "/v1/friend/remove") | ("POST", "/v1/friends") | ("POST", "/v1/join") => {
+        ("POST", "/v1/friend/add") | ("POST", "/v1/friend/remove") | ("POST", "/v1/friends") | ("POST", "/v1/friends/sync") | ("POST", "/v1/join") => {
             let id = body["player_id"].as_str().unwrap_or("").to_ascii_uppercase();
             let token = body["token"].as_str().unwrap_or("");
             if !s.players.get(&id).is_some_and(|p| p.token == token) {
@@ -142,7 +142,17 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
             }
             if let Some(player) = s.players.get_mut(&id) { player.seen = Instant::now(); }
             let target = body["friend_id"].as_str().unwrap_or("").trim().to_ascii_uppercase();
-            if path == "/v1/friend/add" || path == "/v1/friend/remove" {
+            if path == "/v1/friends/sync" {
+                let ids: Vec<String> = body["friend_ids"].as_array().into_iter().flatten()
+                    .filter_map(|v| v.as_str())
+                    .map(|v| v.trim().to_ascii_uppercase())
+                    .filter(|v| v.len() == 10 && v.bytes().all(|b| b.is_ascii_hexdigit()) && v != &id)
+                    .collect();
+                let mut unique = Vec::new();
+                for friend in ids { if !unique.contains(&friend) { unique.push(friend); } }
+                s.players.get_mut(&id).unwrap().friends = unique;
+                response(&mut stream, "200 OK", json!({"ok":true}));
+            } else if path == "/v1/friend/add" || path == "/v1/friend/remove" {
                 if target.len() != 10 || !target.bytes().all(|b| b.is_ascii_hexdigit()) || target == id {
                     response(&mut stream, "400 Bad Request", json!({"error":"enter another 10-character friend code"})); return;
                 }
