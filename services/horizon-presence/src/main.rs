@@ -25,6 +25,7 @@ struct Player {
     seen: Instant,
     join_code: Option<String>,
     inbox: VecDeque<Invite>,
+    friends: Vec<String>,
 }
 #[derive(Default)]
 struct State {
@@ -102,8 +103,59 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
         ("POST", "/v1/register") => {
             let id = match new_id(&s) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
             let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
-            s.players.insert(id.clone(), Player { token: token.clone(), seen: Instant::now(), join_code: None, inbox: VecDeque::new() });
+            let requested_id = body["player_id"].as_str().unwrap_or("").to_ascii_uppercase();
+            let requested_token = body["token"].as_str().unwrap_or("");
+            let (id, token) = if requested_id.len() == 10
+                && requested_id.bytes().all(|b| b.is_ascii_hexdigit())
+                && requested_token.len() == 64
+                && requested_token.bytes().all(|b| b.is_ascii_hexdigit())
+                && !s.players.contains_key(&requested_id)
+            {
+                (requested_id, requested_token.to_owned())
+            } else {
+                let id = match new_id(&s) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
+                let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
+                (id, token)
+            };
+            s.players.insert(id.clone(), Player { token: token.clone(), seen: Instant::now(), join_code: None, inbox: VecDeque::new(), friends: Vec::new() });
             response(&mut stream, "200 OK", json!({"player_id":id,"token":token}));
+        }
+        ("POST", "/v1/friend/add") | ("POST", "/v1/friend/remove") | ("POST", "/v1/friends") | ("POST", "/v1/join") => {
+            let id = body["player_id"].as_str().unwrap_or("").to_ascii_uppercase();
+            let token = body["token"].as_str().unwrap_or("");
+            if !s.players.get(&id).is_some_and(|p| p.token == token) {
+                response(&mut stream, "401 Unauthorized", json!({"error":"invalid player credentials"})); return;
+            }
+            if let Some(player) = s.players.get_mut(&id) { player.seen = Instant::now(); }
+            let target = body["friend_id"].as_str().unwrap_or("").trim().to_ascii_uppercase();
+            if path == "/v1/friend/add" || path == "/v1/friend/remove" {
+                if target.len() != 10 || !target.bytes().all(|b| b.is_ascii_hexdigit()) || target == id {
+                    response(&mut stream, "400 Bad Request", json!({"error":"enter another 10-character friend code"})); return;
+                }
+                let friends = &mut s.players.get_mut(&id).unwrap().friends;
+                if path == "/v1/friend/add" {
+                    if !friends.contains(&target) { friends.push(target); }
+                } else {
+                    friends.retain(|f| f != &target);
+                }
+                response(&mut stream, "200 OK", json!({"ok":true}));
+            } else if path == "/v1/friends" {
+                let ids = s.players.get(&id).unwrap().friends.clone();
+                let entries: Vec<Value> = ids.iter().map(|friend_id| {
+                    let online = s.players.get(friend_id).filter(|p| p.seen.elapsed() < ONLINE_FOR);
+                    json!({"friend_id":friend_id,"online":online.is_some(),"hosting":online.is_some_and(|p| p.join_code.is_some())})
+                }).collect();
+                response(&mut stream, "200 OK", json!({"friends":entries}));
+            } else {
+                let is_friend = s.players.get(&id).unwrap().friends.contains(&target);
+                if !is_friend {
+                    response(&mut stream, "403 Forbidden", json!({"error":"add this player as a friend first"})); return;
+                }
+                let Some(join_code) = s.players.get(&target).filter(|p| p.seen.elapsed() < ONLINE_FOR).and_then(|p| p.join_code.clone()) else {
+                    response(&mut stream, "409 Conflict", json!({"error":"friend is offline or not sharing a world"})); return;
+                };
+                response(&mut stream, "200 OK", json!({"join_code":join_code}));
+            }
         }
         ("POST", "/v1/heartbeat") | ("POST", "/v1/poll") | ("POST", "/v1/invite") => {
             let id = body["player_id"].as_str().unwrap_or("").to_owned();
