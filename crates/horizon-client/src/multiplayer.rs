@@ -151,6 +151,7 @@ pub enum Outcome {
     None,
     Back,
     Connect { address: String, lan: bool },
+    AddFriend(String),
 }
 
 /// The job of [`Screen::buttons`]'s button `id`, for the controller.
@@ -873,24 +874,14 @@ impl Screen {
                     53,
                 ),
             ],
-            Self::Friend { code, .. } => vec![
-                b(
-                    half(w) - 100.0,
-                    quarter(h) + 96.0 + 18.0,
-                    200.0,
-                    &crate::lang::get_or("horizon.multiplayer.join", "Join"),
-                    horizon_friends::invite::parse(code).is_some(),
-                    56,
-                ),
-                b(
-                    half(w) - 100.0,
-                    quarter(h) + 120.0 + 18.0,
-                    200.0,
-                    &crate::lang::get_or("gui.cancel", "Cancel"),
-                    true,
-                    57,
-                ),
-            ],
+            Self::Friend { code, .. } => {
+                let short = code.trim().len() == 10 && code.trim().bytes().all(|b| b.is_ascii_hexdigit());
+                vec![
+                    b(half(w) - 100.0, quarter(h) + 72.0 + 18.0, 200.0, "Add Friend", short, 58),
+                    b(half(w) - 100.0, quarter(h) + 96.0 + 18.0, 200.0, &crate::lang::get_or("horizon.multiplayer.join", "Join"), short || horizon_friends::invite::parse(code).is_some(), 56),
+                    b(half(w) - 100.0, quarter(h) + 120.0 + 18.0, 200.0, &crate::lang::get_or("gui.cancel", "Cancel"), true, 57),
+                ]
+            },
             Self::Disconnected { retry, lines, .. } => {
                 let btn = disconnected_layout(h, lines.get(), retry.is_some()).buttons;
                 let mut v = vec![b(
@@ -1760,14 +1751,19 @@ impl Screen {
                     lan: false,
                 };
             }
+            (Self::Friend { code, .. }, Some(58)) => {
+                let code = code.trim().to_ascii_uppercase();
+                if code.len() == 10 && code.bytes().all(|b| b.is_ascii_hexdigit()) { return Outcome::AddFriend(code); }
+            }
             (Self::Friend { code, relay, .. }, Some(56)) => {
-                if horizon_friends::invite::parse(code).is_some() {
+                let code = code.trim().to_ascii_uppercase();
+                if code.len() == 10 && code.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Outcome::Connect { address: format!("horizon-friend:{code}"), lan: false };
+                }
+                if horizon_friends::invite::parse(&code).is_some() {
                     crate::net::save_friends_relay(relay.trim());
                     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-                    return Outcome::Connect {
-                        address: format!("{}{code}", crate::net::FRIEND),
-                        lan: false,
-                    };
+                    return Outcome::Connect { address: format!("{}{code}", crate::net::FRIEND), lan: false };
                 }
             }
             (Self::Edit { .. } | Self::Friend { .. }, None) => {
