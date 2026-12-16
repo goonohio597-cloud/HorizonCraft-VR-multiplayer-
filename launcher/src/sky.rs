@@ -266,7 +266,7 @@ struct Layers {
 
 #[derive(Default)]
 pub struct Sky {
-    baked: Option<((bool, u32), Layers)>,
+    baked: Option<((bool, bool, u32), Layers)>,
     /// Images replaced by a new appearance or scale, still in the window's sprite atlas.
     replaced: Vec<Arc<RenderImage>>,
     clock: Clock,
@@ -296,7 +296,7 @@ impl Sky {
         };
         self.clock.set(run, now);
         let t = self.clock.at(now).as_secs_f32();
-        let layers = self.layers(n.dark, scale);
+        let layers = self.layers(n.dark, n.sky[0] == 0x041521, scale);
         let snap = |v: f32| (v * scale).round() / scale;
         let art = if n.sky[0] == 0x041521 {
             &OCEAN_ART
@@ -415,10 +415,10 @@ impl Sky {
         (sky, next)
     }
 
-    fn layers(&mut self, dark: bool, scale: f32) -> &Layers {
-        let key = (dark, (scale * 100.).round() as u32);
+    fn layers(&mut self, dark: bool, ocean: bool, scale: f32) -> &Layers {
+        let key = (dark, ocean, (scale * 100.).round() as u32);
         if !matches!(&self.baked, Some((k, _)) if *k == key) {
-            let art = if dark { &NIGHT_ART } else { &DAWN_ART };
+            let art = if ocean { &OCEAN_ART } else if dark { &NIGHT_ART } else { &DAWN_ART };
             let layers = Layers {
                 clouds: std::array::from_fn(|i| {
                     let l = &CLOUDS[i];
