@@ -2628,7 +2628,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 }
                 batch.text_styled(atlas, &text, rect[0], rect[1], u32::MAX, true);
                 if self.profile_open || self.theme_open {
-                    let (pw, ph) = (236.0f32, 112.0f32);
+                    let (pw, ph) = (236.0f32, if self.profile_open { 148.0 } else { 112.0 });
                     let (px, py) = ((w - pw) / 2.0, (h - ph) / 2.0);
                     batch.fill(atlas, px - 2.0, py - 2.0, pw + 4.0, ph + 4.0, 0xFFFFFFFF);
                     batch.fill(atlas, px, py, pw, ph, 0xE8DDF5FF);
@@ -2642,15 +2642,21 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         batch.text(atlas, &format!("Friend code: {code}"), px + 12.0, py + 34.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("This session: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
                         let status = crate::ui_theme::preference(&dir, "friendsStatus").unwrap_or_default();
-                        let (online, hosting) = status.split(',').filter_map(|entry| {
+                        let rows: Vec<(String, bool, bool)> = status.split(',').filter_map(|entry| {
                             let mut fields = entry.split(':');
-                            let _id = fields.next()?;
+                            let id = fields.next()?.to_owned();
                             let online = fields.next()? == "1";
                             let hosting = fields.next()? == "1";
-                            Some((online, hosting))
-                        }).fold((0usize, 0usize), |(o, h), (is_online, is_hosting)| (o + usize::from(is_online), h + usize::from(is_hosting)));
+                            Some((id, online, hosting))
+                        }).collect();
+                        let online = rows.iter().filter(|r| r.1).count();
+                        let hosting = rows.iter().filter(|r| r.2).count();
                         batch.text(atlas, &format!("Friends: {online} online, {hosting} hosting"), px + 12.0, py + 68.0, 0xFF164D72, true);
-                        batch.text(atlas, "Friends button: add / join by code", px + 12.0, py + 91.0, 0xFF164D72, true);
+                        for (i, (id, is_online, is_hosting)) in rows.iter().take(3).enumerate() {
+                            let state = if *is_hosting { "Hosting" } else if *is_online { "Online" } else { "Offline" };
+                            batch.text(atlas, &format!("{id} - {state}"), px + 12.0, py + 82.0 + i as f32 * 13.0, 0xFF164D72, true);
+                        }
+                        batch.text(atlas, "Friends button: add / join by code", px + 12.0, py + 124.0, 0xFF164D72, true);
                     } else {
                         let dir = std::env::current_dir().unwrap_or_default();
                         let theme = crate::ui_theme::preference(&dir, "questMenuTheme").unwrap_or_else(|| "classic".into());
