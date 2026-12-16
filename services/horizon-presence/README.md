@@ -35,10 +35,14 @@ All request and response bodies are JSON.
 - `POST /v1/heartbeat` with `{player_id, token, join_code}`; use null for `join_code` when not hosting. Presence expires after 45 seconds.
 - `POST /v1/invite` with `{player_id, token, target_id}`; the sender must be hosting and the recipient must be online.
 - `POST /v1/poll` with `{player_id, token}` → `{invites:[{from,join_code}]}`
+- `POST /v1/friend/add` with `{player_id, token, friend_id}` saves a 10-character friend code.
+- `POST /v1/friend/remove` with `{player_id, token, friend_id}` removes a saved friend.
+- `POST /v1/friends` with `{player_id, token}` → `{friends:[{friend_id,online,hosting}]}`.
+- `POST /v1/join` with `{player_id, token, friend_id}` → `{join_code}` only when the target is a saved friend who is online and sharing.
 - `GET /health` → health check.
 
-Invites expire after 60 seconds and each inbox is capped at 16. Player IDs are random 10-hex-character values; tokens are 256-bit bearer secrets. Service state is currently in memory, so a restart clears active presence and pending invites. The service never receives Microsoft/Xbox credentials. **The signaling service does handle the host invite code in memory so it can deliver it to the recipient.** HTTPS protects it in transit, but the service operator is trusted; do not use a presence server you do not trust.
+Invites expire after 60 seconds and each inbox is capped at 16. Player IDs are random 10-hex-character values; tokens are 256-bit bearer secrets. The Quest client stores its friend list locally in `horizon.txt`, restores it to the service on startup, and can reclaim the same player ID after a service restart using its bearer token. Active presence and pending invites are in memory and reset on service restart; friends show offline until they reconnect. The service never receives Microsoft/Xbox credentials. **The signaling service does handle the host invite code in memory so it can deliver it to the recipient.** HTTPS protects it in transit, but the service operator is trusted; do not use a presence server you do not trust.
 
 ## Current limitations
 
-The in-game invite flow is implemented in the client, but this branch has not yet been built or tested on Quest hardware. The service must be deployed and its HTTPS URL configured on both players' installations before friend IDs can work. Render's free service may sleep when idle, so the first request after inactivity can be delayed.
+The short-code friend flow is integrated into the Quest title screen's Friends entry: Add Friend saves a 10-character code, Join resolves the saved friend's active world invite code through the service, and the profile shows saved friend codes and their online/hosting state. The branch still needs a successful APK build and Quest-device testing. The service must be deployed and its HTTPS URL configured on both players' installations before friend IDs can work. Render's free service may sleep when idle, so the first request after inactivity can be delayed.
