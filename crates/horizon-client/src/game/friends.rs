@@ -341,7 +341,17 @@ impl Game<'_> {
 
     /// New codes and sessions, once a tick and while the pause menu is drawn.
     pub(super) fn tick_friends(&mut self) {
-        let join_code = self.friends.as_ref().and_then(|s| s.code.clone());
+        // Publish a join target for every active multiplayer session, not only
+        // worlds explicitly opened through Share World. Public server addresses
+        // let friends connect to the same remote server; singleplayer continues
+        // to use the secure horizon-friends tunnel code.
+        let join_code = self.friends.as_ref().and_then(|s| s.code.clone()).or_else(|| {
+            if self.integrated.is_none() {
+                self.remote.as_ref().map(|remote| format!("server:{}", remote.session.address))
+            } else {
+                None
+            }
+        });
         let arrived = self.presence.as_mut().map_or_else(Vec::new, |p| p.tick(join_code.as_deref()));
         for from in arrived {
             self.system_message(Text::literal(format!("Friend invite from {from}. Open Play with Friends to accept.")));
