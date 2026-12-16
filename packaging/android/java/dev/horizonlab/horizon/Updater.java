@@ -1,4 +1,4 @@
-package dev.horizonlab.horizon;
+package com.goonohio.horizoncraftvr;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -28,7 +28,7 @@ import org.json.JSONObject;
 final class Updater {
     static final String RELEASES = "https://github.com/Boboetto/HorizonCraft-VR/releases/latest";
     private static final String API = "https://api.github.com/repos/Boboetto/HorizonCraft-VR/releases/latest";
-    private static final String DONE = "dev.horizonlab.horizon.UPDATE_INSTALLED";
+    private static final String DONE = "com.goonohio.horizoncraftvr.UPDATE_INSTALLED";
 
     /** A newer release: its version and APK. */
     static final class Release {
