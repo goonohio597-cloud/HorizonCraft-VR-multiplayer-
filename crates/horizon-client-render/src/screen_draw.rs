@@ -1033,11 +1033,14 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) {
                         crate::hud_layout::abgr(0xFFFFFFFF),
                     );
                     let tint = if *sprite == "widget/button_disabled" {
-                        0x88DDE7EC
+                        // Muted icy blue glass while keeping disabled controls readable.
+                        0x98A9C9E8
                     } else if *sprite == "widget/button_highlighted" {
-                        0xD8F4FFFF
+                        // Bright aqua-blue glass on hover/focus.
+                        0xE8BFFFFF
                     } else {
-                        0xA8E8F5FA
+                        // Visible sky-blue fill beneath the glossy white outline.
+                        0xC0D8F4FF
                     };
                     crate::ui::nine_slice(
                         batch,
