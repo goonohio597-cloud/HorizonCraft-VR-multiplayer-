@@ -54,6 +54,16 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     private SkinView homeSkin;
     private int shown;
     private TextView friendCodeView, friendStatusView, friendListView;
+    private volatile boolean friendRefreshRunning;
+    private final android.os.Handler friendHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable friendPoll = new Runnable() {
+        @Override public void run() {
+            if (!isFinishing() && friendListView != null) {
+                refreshFriendList();
+                friendHandler.postDelayed(this, 8000);
+            }
+        }
+    };
 
     private static final int PANEL = Ui.CARD;
     private static final int FIELD = Color.rgb(30, 30, 32);
@@ -870,7 +880,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
 
     /** Rebuilds the service-side friend list from the device's durable saved codes, then fetches presence. */
     private void refreshFriendList() {
-        if (friendListView == null) return;
+        if (friendListView == null || friendRefreshRunning) return;
         final File prefs = new File(dir, "horizon.txt");
         final String id = readHorizonPreference(prefs, "friendsPlayerId");
         final String token = readHorizonPreference(prefs, "friendsPlayerToken");
@@ -879,6 +889,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             friendListView.setText("Add friends by their 10-character code. Your saved friends will appear here.");
             return;
         }
+        friendRefreshRunning = true;
         new Thread(new Runnable() {
             public void run() {
                 String display = null;
@@ -922,6 +933,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 final String result = display;
                 runOnUiThread(new Runnable() {
                     public void run() {
+                        friendRefreshRunning = false;
                         if (!isFinishing() && friendListView != null) friendListView.setText(result);
                     }
                 });
@@ -1105,6 +1117,10 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     @Override
     protected void onResume() {
         super.onResume();
+        // Keep presence live while the Quest launcher profile is open. A single
+        // refresh at profile creation left friends marked offline after they joined.
+        friendHandler.removeCallbacks(friendPoll);
+        friendHandler.postDelayed(friendPoll, 1500);
         // A mod installed meanwhile (ModImportActivity) shows in the list.
         fillPacks();
     }
@@ -1452,6 +1468,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     @Override
     protected void onPause() {
         super.onPause();
+        friendHandler.removeCallbacks(friendPoll);
         // Leaving for the game or the file picker keeps what was typed.
         String n = name.getText().toString().trim();
         if (n.isEmpty() || validName(n)) saveProfile();
