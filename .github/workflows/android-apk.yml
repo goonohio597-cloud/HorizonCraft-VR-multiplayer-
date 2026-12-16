@@ -105,6 +105,15 @@ jobs:
           test -s "$JAVA_HOME_ANDROID/lib/server/libjvm.so"
           cp -a "$JAVA_HOME_ANDROID/." "$ASSETS/horizon-jre/"
 
+          # The Android Java launcher depends on libc++_shared.so. Bundle the NDK's
+          # ARM64 runtime beside the JRE libraries; android_command sets LD_LIBRARY_PATH
+          # to this directory when it starts /system/bin/linker64.
+          NDK_LIBCXX="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -s "$NDK_LIBCXX"
+          mkdir -p "$ASSETS/horizon-jre/lib"
+          cp "$NDK_LIBCXX" "$ASSETS/horizon-jre/lib/libc++_shared.so"
+          test -s "$ASSETS/horizon-jre/lib/libc++_shared.so"
+
           # Download the exact Mojang-pinned client, server and libraries, then compile
           # Horizon's own exporter classes on the CI JDK. No Minecraft binaries are bundled.
           python3 - <<'PY'
@@ -182,6 +191,7 @@ jobs:
           test -s target/android/horizon.apk
           unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libopenxr_loader.so'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/bin/java'
+          unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/lib/libc++_shared.so'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/exporters/manifest.json'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/research-lock.json'
           grep -q 'https://horizoncraft-presence-i7i8.onrender.com' crates/horizon-client/src/game/friends.rs
