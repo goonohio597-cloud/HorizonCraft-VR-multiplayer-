@@ -33,6 +33,8 @@ pub(super) struct Presence {
     stop: Arc<AtomicBool>,
     incoming: Receiver<(String, String)>,
     inbox: VecDeque<(String, String)>,
+    playtime_base: u64,
+    session_started: Instant,
 }
 fn presence_post(base: &str, id: &str, token: &str, path: &str, extra: serde_json::Value) -> std::result::Result<serde_json::Value, String> {
     let mut body = serde_json::json!({"player_id":id,"token":token});
@@ -123,11 +125,15 @@ impl Presence {
         for friend in Self::saved_ids(&dir) {
             let _ = presence_post(&base, &id, &token, "friend/add", serde_json::json!({"friend_id":friend}));
         }
+        let playtime_base = horizon_client::ui_theme::preference(&dir, "questPlaytimeSeconds").and_then(|v| v.parse().ok()).unwrap_or(0u64);
+        let session_started = Instant::now();
         let join_code = Arc::new(Mutex::new(None::<String>));
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, incoming) = mpsc::channel();
         let (worker_base, worker_id, worker_token) = (base.clone(), id.clone(), token.clone());
         let worker_dir = dir.clone();
+        let worker_playtime_base = playtime_base;
+        let worker_session_started = session_started;
         let worker_code = join_code.clone();
         let worker_stop = stop.clone();
         thread::Builder::new().name("horizon-presence".into()).spawn(move || {
@@ -135,6 +141,7 @@ impl Presence {
             let mut published_code: Option<Option<String>> = None;
             let mut poll = Instant::now() - Duration::from_secs(10);
             let mut status_poll = Instant::now() - Duration::from_secs(30);
+            let mut playtime_save = Instant::now() - Duration::from_secs(30);
             while !worker_stop.load(Ordering::Relaxed) {
                 let code = worker_code.lock().unwrap().clone();
                 if heartbeat.elapsed() >= Duration::from_secs(20) || published_code.as_ref() != Some(&code) {
@@ -163,10 +170,15 @@ impl Presence {
                     }
                     status_poll = Instant::now();
                 }
+                if playtime_save.elapsed() >= Duration::from_secs(30) {
+                    let total = worker_playtime_base.saturating_add(worker_session_started.elapsed().as_secs());
+                    horizon_client::ui_theme::set_preference(&worker_dir, "questPlaytimeSeconds", Some(&total.to_string()));
+                    playtime_save = Instant::now();
+                }
                 thread::sleep(Duration::from_millis(200));
             }
         }).ok()?;
-        Some(Self { base, id, token, join_code, stop, incoming, inbox: VecDeque::new() })
+        Some(Self { base, id, token, join_code, stop, incoming, inbox: VecDeque::new(), playtime_base, session_started })
     }
     pub(super) fn tick(&mut self, join_code: Option<&str>) -> Vec<String> {
         *self.join_code.lock().unwrap() = join_code.map(str::to_owned);
@@ -184,7 +196,13 @@ impl Presence {
     }
 }
 impl Drop for Presence {
-    fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); }
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let total = self.playtime_base.saturating_add(self.session_started.elapsed().as_secs());
+        if let Ok(dir) = std::env::current_dir() {
+            horizon_client::ui_theme::set_preference(&dir, "questPlaytimeSeconds", Some(&total.to_string()));
+        }
+    }
 }
 
 pub(super) struct Sharing {
