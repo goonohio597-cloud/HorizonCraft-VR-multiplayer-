@@ -13144,7 +13144,7 @@ impl Game<'_> {
                 self.clipboard.set(&text);
             }
             Action::AddFriend(code) => {
-                let result = self.presence.as_ref().ok_or("friend service is unavailable")?.add_friend(&code);
+                let result = self.presence.as_ref().map_or_else(|| Err("friend service is unavailable".to_owned()), |p| p.add_friend(&code));
                 match result {
                     Ok(()) => self.system_message(Text::literal(format!("Added {code} to your friends."))),
                     Err(e) => self.system_message(Text::literal(format!("Couldn't add friend: {e}"))),
