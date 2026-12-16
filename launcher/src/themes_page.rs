@@ -83,7 +83,7 @@ impl Launcher {
             Some(
                 div()
                     .child(tr(
-                        "Free for everyone. First Light paints the sky just before sunrise behind the light appearance, with a blue accent.",
+                        "Free launcher looks: Horizon, First Light, Galaxy and Ocean. Each brings its own sky gradient and matching accent; you can still choose any basic or custom accent colour below.",
                     ))
                     .into_any_element(),
             ),
