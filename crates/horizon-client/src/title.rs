@@ -378,6 +378,7 @@ pub enum Action {
     OpenUri(String),
     /// `ConfirmLinkScreen.copyToClipboard`.
     CopyText(String),
+    AddFriend(String),
     Play {
         folder: String,
     },
@@ -3661,6 +3662,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 crate::multiplayer::Outcome::Connect { address, lan } => {
                     Action::Connect { address, lan }
                 }
+                crate::multiplayer::Outcome::AddFriend(code) => Action::AddFriend(code),
                 crate::multiplayer::Outcome::None => Action::None,
             },
             (Mode::Main, Some(5)) => {
