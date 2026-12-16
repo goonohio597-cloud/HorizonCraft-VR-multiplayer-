@@ -1033,9 +1033,11 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) {
                         crate::hud_layout::abgr(0xFFFFFFFF),
                     );
                     let tint = if *sprite == "widget/button_disabled" {
-                        0x90B8DCE4
+                        0x88DDE7EC
+                    } else if *sprite == "widget/button_highlighted" {
+                        0xD8F4FFFF
                     } else {
-                        0xB8B8F5FF
+                        0xA8E8F5FA
                     };
                     crate::ui::nine_slice(
                         batch,
