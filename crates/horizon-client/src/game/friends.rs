@@ -86,9 +86,9 @@ impl Presence {
     }
     pub(super) fn join_friend(&self, code: &str) -> std::result::Result<String, String> {
         let code = code.trim().to_ascii_uppercase();
-        if !Self::saved_ids(&std::env::current_dir().map_err(|e| e.to_string())?).contains(&code) {
-            self.add_friend(&code)?;
-        }
+        // Idempotently sync before joining, so a newly added friend or a
+        // service restart never leaves a stale server-side friend relation.
+        self.add_friend(&code)?;
         let value = presence_post(&self.base, &self.id, &self.token, "join", serde_json::json!({"friend_id":code}))?;
         value["join_code"].as_str().map(str::to_owned).ok_or_else(|| "friend is not hosting a world".into())
     }
