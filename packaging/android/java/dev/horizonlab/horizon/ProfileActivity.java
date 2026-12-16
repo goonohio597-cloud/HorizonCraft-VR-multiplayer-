@@ -172,6 +172,13 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         card = friendsBox;
         Ui.section(card, Ui.t("Профиль HorizonCraft", "HorizonCraft profile"));
         card.addView(Ui.text(this, Ui.t("Ваш код друзей работает между игроками HorizonCraft VR. Microsoft/Xbox для этого не нужен.", "Your friend code works between HorizonCraft VR players. No Microsoft/Xbox account is required."), 13, Ui.MUTED, false));
+        long playSeconds = 0;
+        try {
+            String savedSeconds = readHorizonPreference(new File(dir, "horizon.txt"), "questPlaytimeSeconds");
+            if (savedSeconds != null) playSeconds = Long.parseLong(savedSeconds);
+        } catch (Exception ignored) {}
+        String playtime = String.format(java.util.Locale.ROOT, "%dh %02dm", playSeconds / 3600, (playSeconds % 3600) / 60);
+        card.addView(Ui.text(this, Ui.t("Время в HorizonCraft: ", "HorizonCraft playtime: ") + playtime, 14, Ui.TEXT, true), Ui.gap(this, 10));
         friendStatusView = Ui.text(this, Ui.t("Подключаемся к сервису друзей…", "Connecting to friend service…"), 14, Ui.WARN, true);
         card.addView(friendStatusView, Ui.gap(this, 12));
         friendCodeView = Ui.text(this, "----------", 30, Ui.TEXT, true);
