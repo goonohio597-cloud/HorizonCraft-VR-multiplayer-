@@ -42,14 +42,14 @@ cargo run --release -p horizon-prepare -- sounds     # optional
 Then copy the *contents* of `.local/horizon-client/26.3/` (the folder holding `horizon-resources.json`) to the phone:
 
 ```
-/sdcard/Android/data/dev.horizonlab.horizon/files/resources/
+/sdcard/Android/data/com.goonohio.horizoncraftvr/files/resources/
 ```
 
-Start the app once first so Android creates `/sdcard/Android/data/dev.horizonlab.horizon/files/`.
+Start the app once first so Android creates `/sdcard/Android/data/com.goonohio.horizoncraftvr/files/`.
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/dev.horizonlab.horizon/files/resources
-adb push .local/horizon-client/26.3/. /sdcard/Android/data/dev.horizonlab.horizon/files/resources/
+adb shell mkdir -p /sdcard/Android/data/com.goonohio.horizoncraftvr/files/resources
+adb push .local/horizon-client/26.3/. /sdcard/Android/data/com.goonohio.horizoncraftvr/files/resources/
 ```
 
 That `files/` folder is the game home (`HORIZON_HOME` and the working directory): `options.txt`, `saves/`,
@@ -93,7 +93,7 @@ How to build one: [docs/android-mods.md](docs/android-mods.md).
 | Text input | no on-screen keyboard (chat, sign editing, world names need a physical keyboard) |
 | Surface | dropped on `suspended`, recreated on `resumed` (`Renderer::lose_surface/regain_surface`) |
 | Resources | `HORIZON_RESOURCES` (set by `android_main`) |
-| Logs | `/storage/emulated/0/Android/data/dev.horizonlab.horizon/files/logs/latest.log`, crash reports in `crash-reports/` beside it (nothing in logcat). Any file manager with access to Android/data, or `adb pull` |
+| Logs | `/storage/emulated/0/Android/data/com.goonohio.horizoncraftvr/files/logs/latest.log`, crash reports in `crash-reports/` beside it (nothing in logcat). Any file manager with access to Android/data, or `adb pull` |
 | Launcher, horizon-prepare, server binary, telemetry server | not built |
 
 ## Known risks
