@@ -2636,11 +2636,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     if self.profile_open {
                         let dir = std::env::current_dir().unwrap_or_default();
                         let code = crate::ui_theme::preference(&dir, "friendsPlayerId").unwrap_or_else(|| "Connecting…".into());
-                        let elapsed = self.started.elapsed().as_secs();
+                        let elapsed = crate::ui_theme::preference(&dir, "questPlaytimeSeconds").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
                         let title = "HorizonCraft Profile";
                         batch.text(atlas, title, px + 12.0, py + 12.0, 0xFF164D72, true);
                         batch.text(atlas, &format!("Friend code: {code}"), px + 12.0, py + 34.0, 0xFF164D72, true);
-                        batch.text(atlas, &format!("This session: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
+                        batch.text(atlas, &format!("Total playtime: {}h {}m", elapsed / 3600, (elapsed % 3600) / 60), px + 12.0, py + 49.0, 0xFF164D72, true);
                         let status = crate::ui_theme::preference(&dir, "friendsStatus").unwrap_or_default();
                         let rows: Vec<(String, bool, bool)> = status.split(',').filter_map(|entry| {
                             let mut fields = entry.split(':');
