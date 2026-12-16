@@ -68,7 +68,8 @@ impl Presence {
         let mut ids = Self::saved_ids(&dir);
         if !ids.contains(&code) { ids.push(code.clone()); }
         Self::save_ids(&dir, &ids);
-        presence_post(&self.base, &self.id, &self.token, "friend/add", serde_json::json!({"friend_id":code})).map(|_| ())
+        let _ = presence_post(&self.base, &self.id, &self.token, "friend/add", serde_json::json!({"friend_id":code}));
+        Ok(())
     }
     pub(super) fn remove_friend(&self, code: &str) -> std::result::Result<(), String> {
         let code = code.trim().to_ascii_uppercase();
@@ -76,7 +77,8 @@ impl Presence {
         let mut ids = Self::saved_ids(&dir);
         ids.retain(|id| id != &code);
         Self::save_ids(&dir, &ids);
-        presence_post(&self.base, &self.id, &self.token, "friend/remove", serde_json::json!({"friend_id":code})).map(|_| ())
+        let _ = presence_post(&self.base, &self.id, &self.token, "friend/remove", serde_json::json!({"friend_id":code}));
+        Ok(())
     }
     pub(super) fn friend_statuses(&self) -> std::result::Result<Vec<(String, bool, bool)>, String> {
         let value = presence_post(&self.base, &self.id, &self.token, "friends", serde_json::json!({}))?;
@@ -171,6 +173,8 @@ impl Presence {
                     poll = Instant::now();
                 }
                 if status_poll.elapsed() >= Duration::from_secs(15) {
+                    let saved = Presence::saved_ids(&worker_dir);
+                    let _ = presence_post(&worker_base, &worker_id, &worker_token, "friends/sync", serde_json::json!({"friend_ids":saved}));
                     if let Ok(value) = presence_post(&worker_base, &worker_id, &worker_token, "friends", serde_json::json!({})) {
                         let summary = value["friends"].as_array().into_iter().flatten().filter_map(|f| {
                             Some(format!("{}:{}:{}", f["friend_id"].as_str()?, if f["online"].as_bool()? { "1" } else { "0" }, if f["hosting"].as_bool()? { "1" } else { "0" }))
