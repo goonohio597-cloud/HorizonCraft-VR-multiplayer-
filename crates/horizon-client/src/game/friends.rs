@@ -127,12 +127,14 @@ impl Presence {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, incoming) = mpsc::channel();
         let (worker_base, worker_id, worker_token) = (base.clone(), id.clone(), token.clone());
+        let worker_dir = dir.clone();
         let worker_code = join_code.clone();
         let worker_stop = stop.clone();
         thread::Builder::new().name("horizon-presence".into()).spawn(move || {
             let mut heartbeat = Instant::now() - Duration::from_secs(60);
             let mut published_code: Option<Option<String>> = None;
             let mut poll = Instant::now() - Duration::from_secs(10);
+            let mut status_poll = Instant::now() - Duration::from_secs(30);
             while !worker_stop.load(Ordering::Relaxed) {
                 let code = worker_code.lock().unwrap().clone();
                 if heartbeat.elapsed() >= Duration::from_secs(20) || published_code.as_ref() != Some(&code) {
@@ -151,6 +153,15 @@ impl Presence {
                         }
                     }
                     poll = Instant::now();
+                }
+                if status_poll.elapsed() >= Duration::from_secs(15) {
+                    if let Ok(value) = presence_post(&worker_base, &worker_id, &worker_token, "friends", serde_json::json!({})) {
+                        let summary = value["friends"].as_array().into_iter().flatten().filter_map(|f| {
+                            Some(format!("{}:{}:{}", f["friend_id"].as_str()?, if f["online"].as_bool()? { "1" } else { "0" }, if f["hosting"].as_bool()? { "1" } else { "0" }))
+                        }).collect::<Vec<_>>().join(",");
+                        horizon_client::ui_theme::set_preference(&worker_dir, "friendsStatus", Some(&summary));
+                    }
+                    status_poll = Instant::now();
                 }
                 thread::sleep(Duration::from_millis(200));
             }
