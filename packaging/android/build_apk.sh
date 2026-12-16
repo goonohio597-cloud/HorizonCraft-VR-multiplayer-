@@ -19,12 +19,12 @@ if [ -n "${OPENXR_LOADER:-}" ]; then
   cp "$OPENXR_LOADER" "$OUT/stage/lib/arm64-v8a/libopenxr_loader.so"
 fi
 # HorizonActivity (the soft keyboard bridge) -> classes.dex.
-rm -rf "$OUT/java" && mkdir -p "$OUT/java/classes" "$OUT/java/src/dev/horizonlab/horizon"
+rm -rf "$OUT/java" && mkdir -p "$OUT/java/classes" "$OUT/java/src/com/goonohio/horizoncraftvr"
 # Test builds (HORIZON_LOG_URL set): the launcher's updater asks the PC's dev server
 # (version.json beside the log URL) instead of GitHub. Release builds: empty.
 DEV_SERVER="${HORIZON_LOG_URL:+${HORIZON_LOG_URL%/log}}"
-printf 'package dev.horizonlab.horizon;\nfinal class DevServer {\n    static final String URL = "%s";\n    private DevServer() {}\n}\n' \
-  "${DEV_SERVER:-}" > "$OUT/java/src/dev/horizonlab/horizon/DevServer.java"
+printf 'package com.goonohio.horizoncraftvr;\nfinal class DevServer {\n    static final String URL = "%s";\n    private DevServer() {}\n}\n' \
+  "${DEV_SERVER:-}" > "$OUT/java/src/com/goonohio/horizoncraftvr/DevServer.java"
 "${JAVAC:-javac}" --release 8 -nowarn -classpath "$PLATFORM" -d "$OUT/java/classes" \
   $(find packaging/android/java "$OUT/java/src" -name '*.java')
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$OUT/java" $(find "$OUT/java/classes" -name '*.class')
