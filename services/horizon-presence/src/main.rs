@@ -109,6 +109,13 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 && requested_id.bytes().all(|b| b.is_ascii_hexdigit())
                 && requested_token.len() == 64
                 && requested_token.bytes().all(|b| b.is_ascii_hexdigit())
+                && s.players.get(&requested_id).is_some_and(|p| p.token == requested_token)
+            {
+                (requested_id, requested_token.to_owned())
+            } else if requested_id.len() == 10
+                && requested_id.bytes().all(|b| b.is_ascii_hexdigit())
+                && requested_token.len() == 64
+                && requested_token.bytes().all(|b| b.is_ascii_hexdigit())
                 && !s.players.contains_key(&requested_id)
             {
                 (requested_id, requested_token.to_owned())
