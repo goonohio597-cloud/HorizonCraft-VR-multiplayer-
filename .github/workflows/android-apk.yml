@@ -64,7 +64,7 @@ jobs:
       - name: Download Khronos OpenXR loader for Quest
         run: |
           curl --fail --location --retry 3 \
-            https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.65/openxr_loader_for_android-1.1.65.aar \
+            https://repo.maven.apache.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.65/openxr_loader_for_android-1.1.65.aar \
             --output /tmp/openxr-loader.aar
           mkdir -p /tmp/openxr-loader
           unzip -q /tmp/openxr-loader.aar -d /tmp/openxr-loader
