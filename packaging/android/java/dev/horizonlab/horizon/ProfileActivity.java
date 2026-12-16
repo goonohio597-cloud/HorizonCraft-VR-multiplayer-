@@ -676,20 +676,33 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     /** Registers/reclaims this device's stable 10-character friend code off the UI thread. */
     private void loadFriendCode() {
         if (friendStatusView == null) return;
-        friendStatusView.setText(Ui.t("Подключаемся к сервису друзей…", "Connecting to friend service…"));
+        final File prefs = new File(dir, "horizon.txt");
+        // Show the stable, locally saved code immediately. Render's free instance can sleep
+        // between sessions; never make the profile look blank while it wakes up.
+        final String cachedId = readHorizonPreference(prefs, "friendsPlayerId");
+        final String cachedToken = readHorizonPreference(prefs, "friendsPlayerToken");
+        final boolean hasCachedProfile = cachedId != null && cachedId.matches("[A-Fa-f0-9]{10}")
+                && cachedToken != null && cachedToken.matches("[A-Fa-f0-9]{64}");
+        if (hasCachedProfile) {
+            friendCodeView.setText(cachedId.toUpperCase(java.util.Locale.ROOT));
+            friendStatusView.setText(Ui.t("Код сохранён · проверяем соединение…", "Saved code · reconnecting to friends…"));
+        } else {
+            friendCodeView.setText("----------");
+            friendStatusView.setText(Ui.t("Подключаемся к сервису друзей…", "Connecting to friend service…"));
+        }
+        friendStatusView.setTextColor(Ui.WARN);
         new Thread(new Runnable() {
             public void run() {
                 String error = null;
                 String id = null;
                 try {
-                    File prefs = new File(dir, "horizon.txt");
-                    String oldId = readHorizonPreference(prefs, "friendsPlayerId");
-                    String oldToken = readHorizonPreference(prefs, "friendsPlayerToken");
+                    String oldId = cachedId;
+                    String oldToken = cachedToken;
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
                             new java.net.URL("https://horizoncraft-presence-i7i8.onrender.com/v1/register").openConnection();
                     conn.setRequestMethod("POST");
-                    conn.setConnectTimeout(10000);
-                    conn.setReadTimeout(10000);
+                    conn.setConnectTimeout(45000);
+                    conn.setReadTimeout(60000);
                     conn.setDoOutput(true);
                     conn.setRequestProperty("Content-Type", "application/json");
                     org.json.JSONObject request = new org.json.JSONObject();
@@ -731,8 +744,11 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                             friendStatusView.setText(Ui.t("Подключено · код сохранён на устройстве.", "Connected · code saved on this device."));
                             friendStatusView.setTextColor(Ui.GREEN);
                         } else {
-                            friendCodeView.setText("----------");
-                            friendStatusView.setText(Ui.t("Не удалось подключиться: ", "Could not connect: ") + resultError);
+                            // Keep a previously issued code visible while the service is offline.
+                            if (!hasCachedProfile) friendCodeView.setText("----------");
+                            friendStatusView.setText(hasCachedProfile
+                                    ? Ui.t("Сервис временно недоступен · код сохранён: ", "Friend service unavailable · saved code: ") + resultError
+                                    : Ui.t("Не удалось подключиться: ", "Could not connect: ") + resultError);
                             friendStatusView.setTextColor(Ui.WARN);
                         }
                     }
