@@ -24,7 +24,7 @@ fn push(input: ImeInput) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_HorizonActivity_nativeText(
+extern "system" fn Java_com_goonohio_horizoncraftvr_HorizonActivity_nativeText(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     text: jni::objects::JString,
@@ -35,7 +35,7 @@ extern "system" fn Java_dev_horizonlab_horizon_HorizonActivity_nativeText(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_HorizonActivity_nativeKey(
+extern "system" fn Java_com_goonohio_horizoncraftvr_HorizonActivity_nativeKey(
     _env: jni::JNIEnv,
     _class: jni::objects::JClass,
     key: jni::sys::jint,
@@ -164,7 +164,7 @@ pub(super) fn pointer_capture(on: bool) {
 static IME_INSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_HorizonActivity_nativeImeInset(
+extern "system" fn Java_com_goonohio_horizoncraftvr_HorizonActivity_nativeImeInset(
     _env: jni::JNIEnv,
     _class: jni::objects::JClass,
     px: jni::sys::jint,
