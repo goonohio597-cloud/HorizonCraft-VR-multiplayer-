@@ -142,7 +142,16 @@ jobs:
           mkdir -p "$PREPARE/crates/horizon-prepare/src" "$PREPARE/mods/horizon/src/test/java/dev/horizonlab"
           cp research-lock.json "$PREPARE/research-lock.json"
           cp crates/horizon-prepare/src/exporters.rs "$PREPARE/crates/horizon-prepare/src/exporters.rs"
-          cp -a exporters "$PREPARE/exporters"
+          # prepare compiles the pinned Horizon exporter classes into .local/exporters/<key>.
+          # Package that exact verified bundle; there is no checked-in top-level exporters/ folder.
+          EXPORTER_BUNDLE="$(find .local/exporters -mindepth 2 -maxdepth 2 -type f -name manifest.json -print -quit | sed 's#/manifest.json$##')"
+          if [ -z "$EXPORTER_BUNDLE" ]; then
+            echo "Horizon exporter bundle was not produced by horizon-prepare"
+            find .local/exporters -maxdepth 3 -type f -print || true
+            exit 1
+          fi
+          mkdir -p "$PREPARE/exporters"
+          cp -a "$EXPORTER_BUNDLE/." "$PREPARE/exporters/"
           cp -a mods/horizon/src/test/java/dev/horizonlab/parity "$PREPARE/mods/horizon/src/test/java/dev/horizonlab/parity"
           test -s "$PREPARE/exporters/manifest.json"
           test -s "$ASSETS/horizon-jre/bin/java"
