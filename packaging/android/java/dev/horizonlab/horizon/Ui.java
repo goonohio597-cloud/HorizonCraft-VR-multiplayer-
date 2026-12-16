@@ -1,4 +1,4 @@
-package dev.horizonlab.horizon;
+package com.goonohio.horizoncraftvr;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -39,8 +39,8 @@ final class Ui {
     /** Outlines. */
     static final int EDGE = Color.rgb(48, 58, 72);
     /** The accent: Play, the selected entry's marker, what is on. */
-    static final int GREEN = Color.rgb(46, 175, 92);
-    static final int GREEN_DARK = Color.rgb(30, 120, 64);
+    static final int BLUE = Color.rgb(45, 130, 245);
+    static final int BLUE_DARK = Color.rgb(25, 85, 180);
     static final int TEXT = Color.rgb(236, 240, 245);
     static final int MUTED = Color.rgb(146, 156, 170);
     static final int WARN = Color.rgb(242, 184, 64);
@@ -92,7 +92,7 @@ final class Ui {
 
     /**
      * The night landscape behind the launcher, drawn at whatever size it is shown: a deep
-     * blue sky with a green glow at the horizon, stars, and three ranges of stepped, blocky
+     * blue sky with a blue glow at the horizon, stars, and three ranges of stepped, blocky
      * hills fading into the distance.
      */
     static Drawable sunset(Context c) {
@@ -113,7 +113,7 @@ final class Ui {
                 canvas.drawRect(0, 0, w, h, paint);
                 // The glow over the hills.
                 paint.setShader(new RadialGradient(w * 0.68f, h * 0.78f, Math.max(w, h) * 0.55f,
-                        Color.argb(110, 46, 175, 92), Color.argb(0, 46, 175, 92), Shader.TileMode.CLAMP));
+                        Color.argb(115, 35, 115, 255), Color.argb(0, 35, 115, 255), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
                 java.util.Random random = new java.util.Random(26);
@@ -311,7 +311,7 @@ final class Ui {
         b.setTextSize(primary ? 17 : 15);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setTextColor(primary ? Color.WHITE : TEXT);
-        b.setBackground(primary ? pressable(c, GREEN, 0, 12) : pressable(c, STONE, EDGE, 12));
+        b.setBackground(primary ? pressable(c, BLUE, 0, 12) : pressable(c, STONE, EDGE, 12));
         b.setMinHeight(dp(c, primary ? 52 : 44));
         b.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
         b.setStateListAnimator(null);
@@ -329,7 +329,7 @@ final class Ui {
     static void section(LinearLayout card, String title) {
         Context c = card.getContext();
         if (!title.isEmpty()) {
-            TextView t = text(c, title.toUpperCase(Locale.getDefault()), 12, GREEN, true);
+            TextView t = text(c, title.toUpperCase(Locale.getDefault()), 12, BLUE, true);
             t.setLetterSpacing(0.1f);
             LinearLayout.LayoutParams tp = gap(c, card.getChildCount() == 0 ? 0 : 20);
             card.addView(t, tp);
@@ -371,7 +371,7 @@ final class Ui {
             canvas.drawRoundRect(r, radius, radius, paint);
             if (value > 0) {
                 r.set(0, 0, Math.max(getHeight(), getWidth() * value / 1000f), getHeight());
-                paint.setColor(GREEN);
+                paint.setColor(BLUE);
                 canvas.drawRoundRect(r, radius, radius, paint);
             }
         }
