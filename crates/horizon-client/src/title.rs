@@ -2554,6 +2554,16 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         }
         match &self.mode {
             Mode::Main => {
+                let theme_dir = std::env::current_dir().unwrap_or_default();
+                if crate::ui_theme::preference(&theme_dir, "questMenuTheme").as_deref() == Some("glossy") {
+                    let panel_w = 224.0f32;
+                    let panel_h = 178.0f32;
+                    let panel_x = (w - panel_w) / 2.0;
+                    let panel_y = (h / 4.0).floor() + 39.0;
+                    batch.fill(atlas, panel_x - 2.0, panel_y - 2.0, panel_w + 4.0, panel_h + 4.0, 0xFFFFFFFF);
+                    batch.fill(atlas, panel_x, panel_y, panel_w, panel_h, 0x9ADAF5FF);
+                    batch.fill(atlas, panel_x + 3.0, panel_y + 3.0, panel_w - 6.0, 3.0, 0xC8FFFFFF);
+                }
                 draw_logo(atlas, batch, w);
                 if !hide_splash && let Some(splash) = self.splash.as_deref() {
                     let tw = HudBatch::text_width(atlas, splash);
