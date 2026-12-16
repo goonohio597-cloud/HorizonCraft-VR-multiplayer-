@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.os.Bundle;
 import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.database.Cursor;
 import android.os.Handler;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -43,6 +45,7 @@ public class SetupActivity extends Activity
     private Ui.Bar bar;
     private Button button, profile, importDerived;
     private static final int PICK_DERIVED = 41;
+    private static final int PICK_RESOURCE_FOLDER = 42;
     private final Handler handler = new Handler();
     private long lastBytes = -1, lastTime;
     private double speed;
@@ -106,6 +109,11 @@ public class SetupActivity extends Activity
             public void onClick(View v) { chooseDerived(); }
         });
         card.addView(importDerived, Ui.gap(this, 8));
+        Button importFolder = Ui.button(this, Ui.t("Импортировать папку готовых файлов", "Import prepared game folder"), false);
+        importFolder.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { chooseResourceFolder(); }
+        });
+        card.addView(importFolder, Ui.gap(this, 8));
         Button sharedFolder = Ui.button(this,
                 Ui.t("Использовать общую папку Horizon", "Use existing Horizon folder"), false);
         sharedFolder.setOnClickListener(new View.OnClickListener() {
@@ -193,9 +201,20 @@ public class SetupActivity extends Activity
         }
     }
 
+    private void chooseResourceFolder() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_RESOURCE_FOLDER); }
+        catch (Exception e) { showNote("Could not open folder picker: " + e.getMessage()); }
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_RESOURCE_FOLDER && result == RESULT_OK && data != null && data.getData() != null) {
+            importResourceFolder(data.getData(), data.getFlags());
+            return;
+        }
         if (request != PICK_DERIVED || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         File partial = new File(home, "horizon-derived.zip.part");
@@ -221,6 +240,97 @@ public class SetupActivity extends Activity
             partial.delete();
             showNote(Ui.t("Не удалось импортировать файл: ", "Could not import that file: ") + e.getMessage());
         }
+    }
+
+
+    private void importResourceFolder(Uri tree, int flags) {
+        try {
+            getContentResolver().takePersistableUriPermission(tree,
+                    flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+            String rootId = DocumentsContract.getTreeDocumentId(tree);
+            Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId);
+            Uri source = root;
+            Uri resources = findChild(tree, rootId, "resources", true);
+            if (resources != null) source = resources;
+            if (findChild(tree, DocumentsContract.getDocumentId(source), "horizon-resources.json", false) == null
+                    || findChild(tree, DocumentsContract.getDocumentId(source), "facts.json", false) == null) {
+                throw new java.io.IOException("Selected folder must contain resources/horizon-resources.json and resources/facts.json");
+            }
+            File temp = new File(home, "resources.importing");
+            File target = new File(home, "resources");
+            deleteTree(temp);
+            if (!temp.mkdirs() && !temp.isDirectory()) throw new java.io.IOException("Could not create import folder");
+            copyDocumentChildren(tree, source, temp);
+            if (!new File(temp, "horizon-resources.json").isFile() || !new File(temp, "facts.json").isFile())
+                throw new java.io.IOException("The selected folder is incomplete");
+            File old = new File(home, "resources.previous");
+            deleteTree(old);
+            if (target.exists() && !target.renameTo(old)) throw new java.io.IOException("Could not replace existing resources");
+            if (!temp.renameTo(target)) {
+                if (old.exists()) old.renameTo(target);
+                throw new java.io.IOException("Could not finish installing imported resources");
+            }
+            deleteTree(old);
+            showNote("Prepared game files imported. Starting HorizonCraft VR…");
+            launch();
+        } catch (Exception e) {
+            showNote("Folder import failed: " + e.getMessage());
+        }
+    }
+
+    private Uri findChild(Uri tree, String parentId, String name, boolean directory) throws Exception {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] columns = { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE };
+        try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+            if (cursor == null) return null;
+            while (cursor.moveToNext()) {
+                if (name.equals(cursor.getString(1))) {
+                    boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2));
+                    if (isDir == directory)
+                        return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+                }
+            }
+        }
+        return null;
+    }
+
+    private void copyDocumentChildren(Uri tree, Uri directory, File destination) throws Exception {
+        String parentId = DocumentsContract.getDocumentId(directory);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] columns = { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE };
+        try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+            if (cursor == null) throw new java.io.IOException("Could not read selected folder");
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String name = cursor.getString(1);
+                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
+                        || name.contains("/") || name.contains("\\\\") || name.contains(":")) continue;
+                Uri child = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                File out = new File(destination, name);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                    if (!out.mkdirs() && !out.isDirectory()) throw new java.io.IOException("Could not create " + name);
+                    copyDocumentChildren(tree, child, out);
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(child);
+                         FileOutputStream stream = new FileOutputStream(out)) {
+                        if (in == null) throw new java.io.IOException("Could not read " + name);
+                        byte[] buffer = new byte[65536];
+                        int count;
+                        while ((count = in.read(buffer)) != -1) stream.write(buffer, 0, count);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteTree(child);
+        }
+        if (file.exists()) file.delete();
     }
 
     private void showNote(String s) {
