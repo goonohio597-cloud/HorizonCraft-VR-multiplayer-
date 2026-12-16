@@ -636,7 +636,7 @@ fn jstring(env: &mut jni::JNIEnv, s: &jni::objects::JString) -> String {
 
 /// 1 when the resources under `home` are ready to play.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeReady(
+extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeReady(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     home: jni::objects::JString,
@@ -647,7 +647,7 @@ extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeReady(
 
 /// The derived pack URL this build was made with (HORIZON_DERIVED_URL), else "".
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeDefaultUrl<'a>(
+extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeDefaultUrl<'a>(
     env: jni::JNIEnv<'a>,
     _class: jni::objects::JClass,
 ) -> jni::sys::jstring {
@@ -658,7 +658,7 @@ extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeDefaultUrl<'a
 
 /// Starts (or resumes) the setup on a background thread; does nothing while one runs.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeStart(
+extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeStart(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     home: jni::objects::JString,
@@ -689,7 +689,7 @@ extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeStart(
 
 /// "stage\tfilesDone\tfilesTotal\tbytesDone\tbytesTotal\tstate\terror", state = run/done/error/idle.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_SetupActivity_nativeStatus<'a>(
+extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeStatus<'a>(
     env: jni::JNIEnv<'a>,
     _class: jni::objects::JClass,
 ) -> jni::sys::jstring {
