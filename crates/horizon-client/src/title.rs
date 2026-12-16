@@ -412,6 +412,8 @@ pub struct Title {
     /// Quest title overlays opened from the additional launcher row.
     profile_open: bool,
     theme_open: bool,
+    /// Clickable saved-friend rows from the last profile draw: ID, hosting, bounds.
+    profile_friend_rows: RefCell<Vec<(String, bool, [f32; 4])>>,
     search: String,
     search_focused: bool,
     /// The focused text field's cursor, selection and scroll.
@@ -784,6 +786,7 @@ impl Title {
             started: now,
             profile_open: false,
             theme_open: false,
+            profile_friend_rows: RefCell::new(Vec::new()),
             search: String::new(),
             search_focused: false,
             caret: RefCell::default(),
@@ -2652,9 +2655,12 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         let online = rows.iter().filter(|r| r.1).count();
                         let hosting = rows.iter().filter(|r| r.2).count();
                         batch.text(atlas, &format!("Friends: {online} online, {hosting} hosting"), px + 12.0, py + 68.0, 0xFF164D72, true);
+                        self.profile_friend_rows.borrow_mut().clear();
                         for (i, (id, is_online, is_hosting)) in rows.iter().take(3).enumerate() {
-                            let state = if *is_hosting { "Hosting" } else if *is_online { "Online" } else { "Offline" };
-                            batch.text(atlas, &format!("{id} - {state}"), px + 12.0, py + 82.0 + i as f32 * 13.0, 0xFF164D72, true);
+                            let state = if *is_hosting { "Hosting - tap to join" } else if *is_online { "Online" } else { "Offline" };
+                            let row_y = py + 82.0 + i as f32 * 13.0;
+                            batch.text(atlas, &format!("{id} - {state}"), px + 12.0, row_y, 0xFF164D72, true);
+                            self.profile_friend_rows.borrow_mut().push((id.clone(), *is_hosting, [px + 8.0, row_y - 1.0, pw - 16.0, 12.0]));
                         }
                         batch.text(atlas, "Friends button: add / join by code", px + 12.0, py + 124.0, 0xFF164D72, true);
                     } else {
@@ -3536,6 +3542,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             if (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y) {
                 *erase_cache = !*erase_cache;
                 return (Action::None, true);
+            }
+        }
+        if matches!(self.mode, Mode::Main) && self.profile_open {
+            if let Some((friend, true, _)) = self.profile_friend_rows.borrow().iter()
+                .find(|(_, _, [bx, by, bw, bh])| (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y))
+            {
+                return (Action::Connect { address: format!("horizon-friend:{friend}"), lan: false }, true);
             }
         }
         if matches!(self.mode, Mode::Main) {
