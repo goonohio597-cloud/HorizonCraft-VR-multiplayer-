@@ -60,6 +60,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Ui.applyTheme(this);
         dir = new File(SetupActivity.home(this));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
@@ -142,9 +143,32 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         play.setShadowLayer(0, 0, 0, 0);
 
         // The menu's pages: each section its own scrolling page.
-        LinearLayout accountBox = page(), updatesBox = page(), settingsBox = page(), modsBox = page();
-        LinearLayout card = accountBox;
+        LinearLayout accountBox = page(), updatesBox = page(), settingsBox = page(), modsBox = page(), appearanceBox = page();
+        LinearLayout card = appearanceBox;
+        Ui.section(card, Ui.t("Оформление", "Appearance"));
+        card.addView(Ui.text(this, Ui.t(
+                "Выберите оформление лаунчера. Изменения сохраняются и не затрагивают меню Minecraft.",
+                "Choose the launcher's look. Your choice is saved and does not change Minecraft's in-game menus."),
+                13, Ui.MUTED, false));
+        final String[] themeNames = {"Blue", "Purple", "Pink", "Green", "Galaxy", "Ocean"};
+        final String[] themeDescriptions = {
+            "Classic blue HorizonCraft", "Deep purple accent", "Bright pink accent",
+            "Fresh green accent", "Violet stars and nebula glow", "Deep blue water and bubbles"
+        };
+        for (int i = 0; i < themeNames.length; i++) {
+            final int themeId = i;
+            Button themeButton = Ui.button(this, themeNames[i] + (Ui.THEME == i ? "  ✓" : ""), Ui.THEME == i);
+            themeButton.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    getSharedPreferences("horizon_launcher", MODE_PRIVATE).edit().putInt("theme", themeId).apply();
+                    recreate();
+                }
+            });
+            card.addView(themeButton, Ui.gap(this, 8));
+            card.addView(Ui.text(this, themeDescriptions[i], 12, Ui.MUTED, false), Ui.gap(this, 3));
+        }
 
+        card = accountBox;
         Ui.section(card, Ui.t("Аккаунт Microsoft", "Microsoft account"));
         accountStatus = Ui.text(this, accountLine(), 15, Ui.TEXT, true);
         card.addView(accountStatus);
@@ -503,12 +527,13 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         int sm = Ui.dp(this, 20);
         skinPage.setPadding(sm, sm, sm, sm);
         skinPage.addView(left, new FrameLayout.LayoutParams(-1, -1));
-        final View[] pages = {home, skinPage, wrap(settingsBox), wrap(controlsPage()), wrap(modsBox), wrap(accountBox), wrap(updatesBox)};
-        final Ui.Glyph[] glyphs = {Ui.Glyph.HOME, Ui.Glyph.SKIN, Ui.Glyph.SETTINGS, Ui.Glyph.CONTROLS, Ui.Glyph.MODS, Ui.Glyph.ACCOUNT, Ui.Glyph.UPDATES};
+        final View[] pages = {home, skinPage, wrap(settingsBox), wrap(appearanceBox), wrap(controlsPage()), wrap(modsBox), wrap(accountBox), wrap(updatesBox)};
+        final Ui.Glyph[] glyphs = {Ui.Glyph.HOME, Ui.Glyph.SKIN, Ui.Glyph.SETTINGS, Ui.Glyph.SETTINGS, Ui.Glyph.CONTROLS, Ui.Glyph.MODS, Ui.Glyph.ACCOUNT, Ui.Glyph.UPDATES};
         final String[] names = {
             Ui.t("Главная", "Home"),
             Ui.t("Скин", "Skin"),
             Ui.t("Настройки", "Settings"),
+            Ui.t("Оформление", "Appearance"),
             Ui.t("Управление", "Controls"),
             Ui.t("Моды и паки", "Mods & packs"),
             Ui.t("Аккаунт", "Account"),

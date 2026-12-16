@@ -31,21 +31,43 @@ import java.util.Locale;
  * headset). Everything is drawn here: no game art.
  */
 final class Ui {
-    static final int BG = Color.rgb(13, 16, 22);
+    static int BG = Color.rgb(13, 16, 22);
     /** Cards and panels, a little see-through over the landscape. */
-    static final int CARD = Color.argb(236, 22, 27, 35);
+    static int CARD = Color.argb(236, 22, 27, 35);
     /** Fields, secondary buttons, the selected menu entry. */
-    static final int STONE = Color.rgb(33, 40, 51);
+    static int STONE = Color.rgb(33, 40, 51);
     /** Outlines. */
-    static final int EDGE = Color.rgb(48, 58, 72);
-    /** The accent: Play, the selected entry's marker, what is on. */
-    static final int BLUE = Color.rgb(45, 130, 245);
-    static final int BLUE_DARK = Color.rgb(25, 85, 180);
-    // Compatibility aliases for screens still using the original accent names.
-    static final int GREEN = BLUE;
-    static final int GREEN_DARK = BLUE_DARK;
-    static final int TEXT = Color.rgb(236, 240, 245);
-    static final int MUTED = Color.rgb(146, 156, 170);
+    static int EDGE = Color.rgb(48, 58, 72);
+    /** Accent colours are selected in the Quest launcher and persisted. */
+    static int BLUE = Color.rgb(45, 130, 245);
+    static int BLUE_DARK = Color.rgb(25, 85, 180);
+    static int GREEN = BLUE;
+    static int GREEN_DARK = BLUE_DARK;
+    static int TEXT = Color.rgb(236, 240, 245);
+    static int MUTED = Color.rgb(146, 156, 170);
+    static int THEME = 0;
+
+    /** Load the launcher's saved appearance before creating any views. */
+    static void applyTheme(Context c) {
+        THEME = c.getSharedPreferences("horizon_launcher", Context.MODE_PRIVATE)
+                .getInt("theme", 0);
+        int accent;
+        int dark;
+        switch (THEME) {
+            case 1: accent = Color.rgb(164, 105, 255); dark = Color.rgb(105, 55, 190); break;
+            case 2: accent = Color.rgb(255, 105, 174); dark = Color.rgb(190, 55, 120); break;
+            case 3: accent = Color.rgb(55, 205, 145); dark = Color.rgb(25, 135, 95); break;
+            case 4: accent = Color.rgb(190, 125, 255); dark = Color.rgb(105, 55, 185); break;
+            case 5: accent = Color.rgb(55, 205, 220); dark = Color.rgb(20, 125, 155); break;
+            default: accent = Color.rgb(45, 130, 245); dark = Color.rgb(25, 85, 180); THEME = 0; break;
+        }
+        BLUE = GREEN = accent;
+        BLUE_DARK = GREEN_DARK = dark;
+        BG = Color.rgb(13, 16, 22);
+        CARD = Color.argb(236, 22, 27, 35);
+        STONE = Color.rgb(33, 40, 51);
+        EDGE = Color.rgb(48, 58, 72);
+    }
     static final int WARN = Color.rgb(242, 184, 64);
     static final int SHADOW = Color.rgb(0, 0, 0);
 
@@ -110,13 +132,18 @@ final class Ui {
                 if (w <= 0 || h <= 0) return;
                 canvas.save();
                 canvas.translate(b.left, b.top);
+                int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : Color.rgb(8, 11, 22);
+                int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : Color.rgb(14, 24, 44);
+                int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : Color.rgb(22, 52, 58);
                 paint.setShader(new LinearGradient(0, 0, 0, h,
-                        new int[] {Color.rgb(8, 11, 22), Color.rgb(14, 24, 44), Color.rgb(22, 52, 58)},
+                        new int[] {top, middle, horizon},
                         new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
                 // The glow over the hills.
+                int glow = THEME == 4 ? Color.rgb(145, 55, 255) : THEME == 5 ? Color.rgb(20, 190, 205) : BLUE;
                 paint.setShader(new RadialGradient(w * 0.68f, h * 0.78f, Math.max(w, h) * 0.55f,
-                        Color.argb(115, 35, 115, 255), Color.argb(0, 35, 115, 255), Shader.TileMode.CLAMP));
+                        Color.argb(115, Color.red(glow), Color.green(glow), Color.blue(glow)),
+                        Color.argb(0, Color.red(glow), Color.green(glow), Color.blue(glow)), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
                 java.util.Random random = new java.util.Random(26);
@@ -126,14 +153,32 @@ final class Ui {
                     paint.setColor(Color.argb(90 + random.nextInt(140), 255, 255, 255));
                     canvas.drawCircle(x, y, r, paint);
                 }
-                // A big, soft moon.
+                // Galaxy has a soft violet nebula; Ocean has drifting bubbles instead of a moon.
                 float moon = h * 0.07f;
-                paint.setColor(Color.argb(40, 220, 240, 255));
-                canvas.drawCircle(w * 0.2f, h * 0.22f, moon * 1.9f, paint);
-                paint.setColor(Color.rgb(226, 236, 242));
-                canvas.drawCircle(w * 0.2f, h * 0.22f, moon, paint);
-                // Stepped hills: far, middle, near.
-                int[] colors = {Color.rgb(20, 40, 52), Color.rgb(14, 28, 36), Color.rgb(9, 16, 22)};
+                if (THEME == 5) {
+                    for (int i = 0; i < 24; i++) {
+                        float x = (i * 73f % 997f) / 997f * w;
+                        float y = (i * 47f % 431f) / 431f * h * 0.72f;
+                        float radius = (3f + (i % 4) * 2f) * c.getResources().getDisplayMetrics().density;
+                        paint.setColor(Color.argb(45 + (i % 4) * 18, 115, 235, 240));
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(Math.max(1f, radius * 0.12f));
+                        canvas.drawCircle(x, y, radius, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                } else {
+                    int moonColor = THEME == 4 ? Color.rgb(221, 194, 255) : Color.rgb(226, 236, 242);
+                    paint.setColor(Color.argb(42, Color.red(moonColor), Color.green(moonColor), Color.blue(moonColor)));
+                    canvas.drawCircle(w * 0.2f, h * 0.22f, moon * 1.9f, paint);
+                    paint.setColor(moonColor);
+                    canvas.drawCircle(w * 0.2f, h * 0.22f, moon, paint);
+                }
+                // Stepped landscape silhouettes.
+                int[] colors = THEME == 4
+                        ? new int[] {Color.rgb(38, 20, 70), Color.rgb(23, 13, 48), Color.rgb(10, 7, 25)}
+                        : THEME == 5
+                        ? new int[] {Color.rgb(8, 65, 83), Color.rgb(5, 43, 62), Color.rgb(3, 24, 40)}
+                        : new int[] {Color.rgb(20, 40, 52), Color.rgb(14, 28, 36), Color.rgb(9, 16, 22)};
                 float[] base = {0.70f, 0.80f, 0.90f};
                 float step = Math.max(8f, w / 48f);
                 for (int layer = 0; layer < 3; layer++) {
