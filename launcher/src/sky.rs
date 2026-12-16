@@ -184,6 +184,17 @@ const DAWN_ART: Colors = Colors {
     star: 0xffffff,
 };
 
+/// The Ocean preset's art: moonlit aqua clouds, deep-sea silhouettes and cool stars.
+const OCEAN_ART: Colors = Colors {
+    sun: [0xc7fff2, 0x68e3df, 0x28aeb8],
+    far: 0x164c65,
+    near: 0x06283d,
+    cloud: [0x164b62, 0x18758a, 0x36a6a8],
+    lit: [0x3a8797, 0x70c2c4, 0xb5f0df],
+    shade: 0x0b354b,
+    star: 0xd9ffff,
+};
+
 /// How much white the light look lays over the dawn's colours.
 const MORNING: f32 = 0.55;
 
@@ -287,7 +298,13 @@ impl Sky {
         let t = self.clock.at(now).as_secs_f32();
         let layers = self.layers(n.dark, scale);
         let snap = |v: f32| (v * scale).round() / scale;
-        let art = if n.dark { &NIGHT_ART } else { &DAWN_ART };
+        let art = if n.sky[0] == 0x041521 {
+            &OCEAN_ART
+        } else if n.dark {
+            &NIGHT_ART
+        } else {
+            &DAWN_ART
+        };
 
         let mut sky = div()
             .absolute()
