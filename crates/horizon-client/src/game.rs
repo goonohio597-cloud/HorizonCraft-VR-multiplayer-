@@ -22877,7 +22877,29 @@ fn start_game<'a>(
         game.run_dedicated()?;
         return Ok(None);
     }
+    // A Join button in the Quest launcher writes this one-shot friend ID before
+    // starting the native game. Resolve it using the game's authenticated presence
+    // session so the launcher never handles or exposes the actual join token.
+    let pending_friend_join = std::env::current_dir()?.join("horizon-join-friend.txt");
+    let mut quick_joined_friend = false;
+    if let Ok(friend_id) = std::fs::read_to_string(&pending_friend_join) {
+        let friend_id = friend_id.trim().to_ascii_uppercase();
+        let _ = std::fs::remove_file(&pending_friend_join);
+        if friend_id.len() == 10 && friend_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let join_code = game.presence.as_ref()
+                .ok_or_else(|| "friend service is unavailable".to_owned())?
+                .join_friend(&friend_id)?;
+            let address = if let Some(server) = join_code.strip_prefix("server:") {
+                server.to_owned()
+            } else {
+                format!("{}{}", horizon_friends::ADDRESS_PREFIX, join_code)
+            };
+            game.connect_server(&address, &game.options.player_name())?;
+            quick_joined_friend = true;
+        }
+    }
     match game.options.world.clone() {
+        _ if quick_joined_friend => {}
         _ if game.options.server.is_some() => {
             let (address, name) = (
                 game.options.server.clone().unwrap_or_default(),
