@@ -41,6 +41,9 @@ final class Ui {
     /** The accent: Play, the selected entry's marker, what is on. */
     static final int BLUE = Color.rgb(45, 130, 245);
     static final int BLUE_DARK = Color.rgb(25, 85, 180);
+    // Compatibility aliases for screens still using the original accent names.
+    static final int GREEN = BLUE;
+    static final int GREEN_DARK = BLUE_DARK;
     static final int TEXT = Color.rgb(236, 240, 245);
     static final int MUTED = Color.rgb(146, 156, 170);
     static final int WARN = Color.rgb(242, 184, 64);
