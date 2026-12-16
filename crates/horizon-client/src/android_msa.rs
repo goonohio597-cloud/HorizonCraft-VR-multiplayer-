@@ -64,7 +64,7 @@ pub fn prepare(internal: &Path, home: &Path) {
 
 /// The Java side renewed the account: the game uses the new token from now on.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_horizonlab_horizon_HorizonActivity_nativeAccountRefreshed(
+extern "system" fn Java_com_goonohio_horizoncraftvr_HorizonActivity_nativeAccountRefreshed(
     _env: jni::JNIEnv,
     _class: jni::objects::JClass,
 ) {
