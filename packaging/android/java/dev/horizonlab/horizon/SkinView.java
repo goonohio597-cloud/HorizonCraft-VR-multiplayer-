@@ -1,4 +1,4 @@
-package dev.horizonlab.horizon;
+package com.goonohio.horizoncraftvr;
 
 import android.content.Context;
 import android.graphics.Bitmap;
