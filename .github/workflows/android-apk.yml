@@ -71,6 +71,36 @@ jobs:
           done
           test -d "$SDK_ROOT/ndk/27.2.12479018"
 
+      - name: Download and inspect the Android EOS SDK
+        env:
+          EOS_SDK_DOWNLOAD_URL: ${{ secrets.eos }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EOS_SDK_DOWNLOAD_URL:-}" ]; then
+            echo "Missing repository Actions secret named eos."
+            exit 1
+          fi
+          # Convert a Dropbox preview link into a direct-download link without logging it.
+          DOWNLOAD_URL="$(python3 - <<'PY'
+          import os, urllib.parse
+          u = urllib.parse.urlsplit(os.environ["EOS_SDK_DOWNLOAD_URL"])
+          q = urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+          q = [(k, v) for k, v in q if k != "dl"] + [("dl", "1")]
+          print(urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, urllib.parse.urlencode(q), u.fragment)))
+          PY
+          )"
+          curl --fail --location --retry 4 --retry-all-errors --silent --show-error \\
+            "$DOWNLOAD_URL" --output "$RUNNER_TEMP/eos-sdk-android.zip"
+          unzip -tq "$RUNNER_TEMP/eos-sdk-android.zip"
+          mkdir -p "$RUNNER_TEMP/eos-sdk-android"
+          unzip -q "$RUNNER_TEMP/eos-sdk-android.zip" -d "$RUNNER_TEMP/eos-sdk-android"
+          echo "EOS SDK archive extracted. Android headers and native libraries found:"
+          find "$RUNNER_TEMP/eos-sdk-android" -type f \\
+            \\( -iname 'eos_sdk.h' -o -iname 'eos_p2p.h' -o -iname 'libEOSSDK.so' -o -iname 'libEOSSDK.a' -o -iname '*EOSSDK*.so' \\) \\
+            -print | head -n 100
+          echo "Top-level SDK directories:"
+          find "$RUNNER_TEMP/eos-sdk-android" -mindepth 1 -maxdepth 3 -type d -print | head -n 100
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
