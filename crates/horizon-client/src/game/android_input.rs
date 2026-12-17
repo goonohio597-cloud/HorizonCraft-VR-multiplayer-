@@ -1399,25 +1399,7 @@ impl super::Game<'_> {
     fn xr_pointer(&mut self) {
         static CLICK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         static AT: Mutex<[f64; 2]> = Mutex::new([-1.0; 2]);
-        let radial_title = self.title.as_ref().is_some_and(|title| title.radial_menu_active());
-        let xr_pad = horizon_xr::pad();
-        // In the radial home menu the right stick owns selection, so the
-        // right trigger confirms the focused icon instead of requiring a
-        // second hand-aim gesture at the panel.
-        let pointer = if radial_title {
-            match (xr_pad, self.renderer.as_ref(), self.gui_scale()) {
-                (Some(pad), Some(renderer), Some(batch)) => Some((
-                    [
-                        (self.cursor.0 * batch.scale / renderer.config.width as f32).clamp(0.0, 1.0),
-                        (self.cursor.1 * batch.scale / renderer.config.height as f32).clamp(0.0, 1.0),
-                    ],
-                    pad.triggers[1] > 0.5,
-                )),
-                _ => None,
-            }
-        } else {
-            horizon_xr::pointer()
-        };
+        let pointer = horizon_xr::pointer();
         let click = pointer.is_some_and(|(_, held)| held);
         let mut s = shared();
         if let (Some((uv, _)), Some(r)) = (pointer, &self.renderer) {
@@ -1435,11 +1417,7 @@ impl super::Game<'_> {
         let now = std::time::Instant::now();
         let dt = wheel.1.map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
         wheel.1 = Some(now);
-        let stick = if radial_title {
-            0.0
-        } else {
-            xr_pad.filter(|_| pointer.is_some()).map_or(0.0, |p| p.right[1])
-        };
+        let stick = horizon_xr::pad().filter(|_| pointer.is_some()).map_or(0.0, |p| p.right[1]);
         if stick.abs() > 0.3 {
             wheel.0 += stick * 8.0 * dt;
         } else {
