@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.MotionEvent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -54,6 +57,9 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     private TextView badge, homeName, homeAccount;
     private SkinView homeSkin;
     private int shown;
+    private RadialNavView radialNav;
+    private boolean triggerHeld;
+    private long lastStickMove;
     private TextView friendCodeView, friendStatusView, friendListView;
     private LinearLayout friendRowsContainer;
     private volatile boolean friendRefreshRunning;
@@ -645,76 +651,19 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             Ui.t("Обновления", "Updates"),
         };
         for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackground(Ui.rounded(this,
-                Ui.THEME == 6 ? Color.argb(172, 222, 246, 255) : Color.argb(224, 13, 19, 31),
-                Ui.THEME == 6 ? Color.argb(235, 255, 255, 255) : Color.argb(110, 150, 180, 220), 22));
-        menu.setPadding(Ui.dp(this, 12), Ui.dp(this, 18), Ui.dp(this, 12), Ui.dp(this, 12));
-        menu.setElevation(Ui.dp(this, 6));
-        LinearLayout logo = new LinearLayout(this);
-        logo.setOrientation(LinearLayout.HORIZONTAL);
-        logo.setGravity(Gravity.CENTER_VERTICAL);
-        logo.setPadding(Ui.dp(this, 10), 0, 0, Ui.dp(this, 16));
-        View mark = new View(this);
-        mark.setBackground(Ui.rounded(this, Ui.GREEN, 0, 6));
-        logo.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
-        LinearLayout logoWords = new LinearLayout(this);
-        logoWords.setOrientation(LinearLayout.VERTICAL);
-        TextView logoText = Ui.text(this, "HorizonCraft", 17, Ui.TEXT, true);
-        logoText.setPadding(Ui.dp(this, 10), 0, 0, 0);
-        logoWords.addView(logoText);
-        TextView logoSub = Ui.text(this, "VR  ·  QUEST EDITION", 9, Ui.MUTED, true);
-        logoSub.setLetterSpacing(0.12f);
-        logoSub.setPadding(Ui.dp(this, 10), 0, 0, 0);
-        logoWords.addView(logoSub);
-        logo.addView(logoWords);
-        menu.addView(logo);
-        final TextView[] entries = new TextView[pages.length];
-        final Runnable refresh = new Runnable() {
-            public void run() {
-                for (int i = 0; i < pages.length; i++) {
-                    boolean on = i == shown;
-                    pages[i].setVisibility(on ? View.VISIBLE : View.GONE);
-                    entries[i].setTextColor(on ? Ui.TEXT : Ui.MUTED);
-                    entries[i].setCompoundDrawables(Ui.icon(ProfileActivity.this, glyphs[i], on ? Ui.GREEN : Ui.MUTED, 22), null, null, null);
-                    entries[i].setBackground(on
-                            ? Ui.pressable(ProfileActivity.this, Ui.STONE, 0, 12)
-                            : Ui.pressable(ProfileActivity.this, Color.argb(0, 16, 20, 27), 0, 12));
-                }
-            }
-        };
-        for (int i = 0; i < pages.length; i++) {
-            final int index = i;
-            TextView entry = Ui.text(this, names[i], 15, Ui.MUTED, true);
-            entry.setGravity(Gravity.CENTER_VERTICAL);
-            entry.setCompoundDrawablePadding(Ui.dp(this, 14));
-            entry.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 10), 0);
-            entry.setClickable(true);
-            entry.setFocusable(true);
-            entry.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    shown = index;
-                    refresh.run();
-                }
-            });
-            entries[i] = entry;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
-            lp.topMargin = Ui.dp(this, 4);
-            menu.addView(entry, lp);
-        }
-        View spacer = new View(this);
-        menu.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView menuVersion = Ui.text(this, "HorizonCraft VR " + version(), 12, Ui.MUTED, false);
-        menuVersion.setPadding(Ui.dp(this, 10), 0, 0, 0);
-        menu.addView(menuVersion);
-        badge.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                shown = pages.length - 1;
-                refresh.run();
-            }
+
+        radialNav = new RadialNavView(this, names);
+        radialNav.setOnActivate(new Runnable() {
+            public void run() { shown = radialNav.selected; refresh.run(); }
         });
-        root.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 216), -1));
+        radialNav.setBackground(Ui.rounded(this,
+                Ui.THEME == 6 ? Color.argb(160, 222, 246, 255) : Color.argb(205, 13, 19, 31),
+                Ui.THEME == 6 ? Color.WHITE : Color.argb(110, 150, 180, 220), 22));
+        radialNav.setElevation(Ui.dp(this, 6));
+        badge.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { shown = pages.length - 1; refresh.run(); }
+        });
+        root.addView(radialNav, new LinearLayout.LayoutParams(Ui.dp(this, 244), -1));
         root.addView(content, new LinearLayout.LayoutParams(0, -1, 1));
         refresh.run();
         setContentView(root);
@@ -722,6 +671,66 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         refreshAccount();
         updateModel();
         showPreview();
+    }
+
+
+    private final class RadialNavView extends View {
+        final String[] labels;
+        final String[] symbols = {"⌂","✦","⚙","◉","⌁","▣","☺","♙","↻"};
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int selected;
+        Runnable onActivate;
+        RadialNavView(android.content.Context c, String[] labels) { super(c); this.labels=labels; setFocusable(true); }
+        void setOnActivate(Runnable r) { onActivate=r; }
+        void activate() { if(onActivate!=null) onActivate.run(); }
+        void move(float x,float y) {
+            if(Math.hypot(x,y)<0.55) return;
+            float best=-999; int choice=selected;
+            for(int i=0;i<labels.length;i++) {
+                double angle=-Math.PI/2+2*Math.PI*i/labels.length;
+                float score=(float)Math.cos(angle)*x+(float)Math.sin(angle)*y;
+                if(score>best){best=score;choice=i;}
+            }
+            selected=choice; invalidate();
+        }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float cx=getWidth()/2f, cy=getHeight()*.43f;
+            float radius=Math.min(getWidth()*.35f,getHeight()*.27f), r=Ui.dp(getContext(),24);
+            p.setTextAlign(Paint.Align.CENTER); p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            p.setTextSize(Ui.dp(getContext(),12)); p.setColor(Ui.MUTED);
+            c.drawText("HORIZONCRAFT",cx,Ui.dp(getContext(),30),p);
+            for(int i=0;i<labels.length;i++){
+                double angle=-Math.PI/2+2*Math.PI*i/labels.length;
+                float x=cx+(float)Math.cos(angle)*radius, y=cy+(float)Math.sin(angle)*radius;
+                boolean active=i==selected;
+                p.setStyle(Paint.Style.FILL); p.setColor(active?Ui.GREEN:(Ui.THEME==6?Color.WHITE:Color.rgb(31,42,58)));
+                if(active)p.setShadowLayer(Ui.dp(getContext(),12),0,0,Ui.GREEN);
+                c.drawCircle(x,y,r+(active?Ui.dp(getContext(),4):0),p); p.clearShadowLayer();
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Ui.dp(getContext(),2)); p.setColor(Color.WHITE);
+                c.drawCircle(x,y,r+(active?Ui.dp(getContext(),4):0),p); p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.WHITE); p.setTextSize(Ui.dp(getContext(),25)); c.drawText(symbols[i],x,y+Ui.dp(getContext(),9),p);
+            }
+            p.setColor(Ui.TEXT); p.setTextSize(Ui.dp(getContext(),16)); c.drawText(labels[selected],cx,cy+radius+Ui.dp(getContext(),48),p);
+            String[] desc={"Start Minecraft VR","Change your skin","Game settings","Themes and wallpaper","Controller layout","Mods and resource packs","Friend code and online friends","Microsoft account","What's new and updates"};
+            p.setColor(Ui.MUTED); p.setTextSize(Ui.dp(getContext(),11)); c.drawText(desc[selected],cx,cy+radius+Ui.dp(getContext(),68),p);
+            p.setTextSize(Ui.dp(getContext(),10)); c.drawText("RIGHT STICK SELECT  ·  TRIGGER OPEN",cx,getHeight()-Ui.dp(getContext(),18),p);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if(e.getAction()==MotionEvent.ACTION_UP){
+                float cx=getWidth()/2f,cy=getHeight()*.43f,radius=Math.min(getWidth()*.35f,getHeight()*.27f),best=Float.MAX_VALUE;
+                int choice=selected;
+                for(int i=0;i<labels.length;i++){
+                    double angle=-Math.PI/2+2*Math.PI*i/labels.length;
+                    float x=cx+(float)Math.cos(angle)*radius,y=cy+(float)Math.sin(angle)*radius;
+                    float d=(x-e.getX())*(x-e.getX())+(y-e.getY())*(y-e.getY());
+                    if(d<best){best=d;choice=i;}
+                }
+                if(best<Ui.dp(getContext(),64)*Ui.dp(getContext(),64)){selected=choice;invalidate();activate();}
+                return true;
+            }
+            return true;
+        }
     }
 
     /** Registers/reclaims this device's stable 10-character friend code off the UI thread. */
@@ -1109,6 +1118,30 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         String n = Msa.signedIn(this);
         if (n.isEmpty()) n = name.getText().toString().trim();
         homeName.setText(n.isEmpty() ? "Player" : n);
+    }
+
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if(radialNav!=null && (event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)==android.view.InputDevice.SOURCE_JOYSTICK) {
+            float x=event.getAxisValue(MotionEvent.AXIS_RX), y=event.getAxisValue(MotionEvent.AXIS_RY);
+            long now=android.os.SystemClock.uptimeMillis();
+            if(Math.hypot(x,y)>.55 && now-lastStickMove>230){radialNav.move(x,y);lastStickMove=now;}
+            float t=event.getAxisValue(MotionEvent.AXIS_RTRIGGER);
+            if(t>.7f && !triggerHeld){triggerHeld=true;radialNav.activate();}
+            else if(t<.25f)triggerHeld=false;
+            return true;
+        }
+        return super.onGenericMotionEvent(event);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if(radialNav!=null && (keyCode==android.view.KeyEvent.KEYCODE_BUTTON_R1 || keyCode==android.view.KeyEvent.KEYCODE_BUTTON_A)) {
+            if(event.getRepeatCount()==0)radialNav.activate();
+            return true;
+        }
+        return super.onKeyDown(keyCode,event);
     }
 
     @Override
