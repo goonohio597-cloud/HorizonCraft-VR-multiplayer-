@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: quest-apk-${{ github.ref }}
@@ -207,3 +207,17 @@ jobs:
           path: target/android/horizon.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish Quest APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: quest-build-${{ github.run_number }}
+          name: HorizonCraft VR — Quest Build ${{ github.run_number }}
+          body: |
+            Automated Meta Quest 2 APK build from the `vr` branch.
+
+            Source commit: ${{ github.sha }}
+
+            Install the attached APK on your Quest 2. This build passed the workflow's APK verification step.
+          files: target/android/horizon.apk
+          fail_on_unmatched_files: true
