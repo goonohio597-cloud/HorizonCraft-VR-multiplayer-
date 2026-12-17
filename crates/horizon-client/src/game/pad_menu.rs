@@ -1327,17 +1327,10 @@ impl Game<'_> {
             self.settings.controller.look_deadzone,
         );
         let state = self.pad.state;
-        let radial_title = self.title.as_ref().is_some_and(|title| title.radial_menu_active());
         if focusing || self.pad.menu.osk.is_some() {
-            // The Quest title's radial destinations are driven by the right
-            // stick. Other screens keep the established left-stick focus controls.
-            let (navigation_stick, navigation_deadzone) = if radial_title {
-                (state.right, look_deadzone)
-            } else {
-                (state.left, move_deadzone)
-            };
+            // The stick steps like the D-pad.
             let dir = gamepad::stick_direction_held(
-                gamepad::radial(navigation_stick, navigation_deadzone),
+                gamepad::radial(state.left, move_deadzone),
                 STICK_STEP,
                 self.pad.menu.stick,
             );
@@ -1394,7 +1387,7 @@ impl Game<'_> {
             }
         }
         // Nothing scrolls under the on-screen keyboard.
-        let scroll = if self.pad.menu.osk.is_some() || radial_title {
+        let scroll = if self.pad.menu.osk.is_some() {
             [0.0, 0.0]
         } else {
             gamepad::radial(state.right, look_deadzone)
