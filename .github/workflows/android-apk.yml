@@ -79,6 +79,9 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
+      - name: Resolve and compile the Quest relay transport dependencies
+        run: cargo check -p horizon-friends --target aarch64-linux-android
+
       - name: Download Khronos OpenXR loader for Quest
         run: |
           curl --fail --location --retry 3 \
