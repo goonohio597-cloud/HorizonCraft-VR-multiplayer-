@@ -58,9 +58,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            // Small free-hosting target: at most three actively shared worlds.
-            // Solo worlds never open a friends Host, so they consume no host slot.
-            max_hosts: 3,
+            // No arbitrary hosted-world count cap; practical capacity is governed
+            // by bridge, connection, and bandwidth limits below.
+            max_hosts: usize::MAX,
             // Up to eight player sessions per hosted world, with a little headroom.
             max_bridges: 24,
             max_pending_per_host: 8,
