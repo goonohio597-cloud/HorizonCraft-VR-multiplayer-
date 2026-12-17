@@ -19,6 +19,7 @@ pub mod reach;
 mod session;
 pub mod stun;
 pub mod wire;
+mod websocket;
 
 pub use code::Code;
 pub use guest::{JoinError, Tunnel};
