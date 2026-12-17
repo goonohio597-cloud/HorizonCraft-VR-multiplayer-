@@ -98,6 +98,10 @@ pub fn relay_url() -> Option<String> {
 
 /// `host:port`, optionally written `tcp://host:port`.
 pub fn resolve_relay(url: &str) -> io::Result<Vec<SocketAddr>> {
+    let trimmed = url.trim();
+    if trimmed.starts_with("wss://") {
+        return Ok(vec![websocket::local_proxy(trimmed)?]);
+    }
     let address = url
         .trim()
         .trim_start_matches("tcp://")
