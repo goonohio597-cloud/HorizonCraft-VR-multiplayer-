@@ -108,12 +108,12 @@ impl Presence {
             (Some(id), Some(token)) if !id.is_empty() && !token.is_empty() => {
                 // Reclaim the same identity after a service restart using the bearer token.
                 let body = serde_json::json!({"player_id":id,"token":token}).to_string();
-                let _ = ureq::post(&format!("{base}/v1/register")).timeout(Duration::from_secs(3)).set("Content-Type", "application/json").send_string(&body);
+                let _ = ureq::post(&format!("{base}/v1/register")).timeout(Duration::from_secs(90)).set("Content-Type", "application/json").send_string(&body);
                 (id, token)
             }
             _ => {
                 let response = ureq::post(&format!("{base}/v1/register"))
-                    .timeout(Duration::from_secs(3))
+                    .timeout(Duration::from_secs(90))
                     .send_string("{}").ok()?.into_string().ok()?;
                 let value: serde_json::Value = serde_json::from_str(&response).ok()?;
                 let id = value["player_id"].as_str()?.to_owned();
@@ -151,7 +151,7 @@ impl Presence {
                         // Render can restart or sleep. Reclaim the stable friend ID with its
                         // local bearer token, then restore the device-saved friend list.
                         let body = serde_json::json!({"player_id":worker_id,"token":worker_token}).to_string();
-                        let _ = ureq::post(&format!("{worker_base}/v1/register")).timeout(Duration::from_secs(3)).set("Content-Type", "application/json").send_string(&body);
+                        let _ = ureq::post(&format!("{worker_base}/v1/register")).timeout(Duration::from_secs(90)).set("Content-Type", "application/json").send_string(&body);
                         for friend in Presence::saved_ids(&worker_dir) {
                             let _ = presence_post(&worker_base, &worker_id, &worker_token, "friend/add", serde_json::json!({"friend_id":friend}));
                         }
