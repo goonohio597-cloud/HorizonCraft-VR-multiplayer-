@@ -73,11 +73,11 @@ jobs:
 
       - name: Download and inspect the Android EOS SDK
         env:
-          EOS_SDK_DOWNLOAD_URL: ${{ secrets.eos }}
+          EOS_SDK_DOWNLOAD_URL: ${{ secrets.EOS }}
         run: |
           set -euo pipefail
           if [ -z "${EOS_SDK_DOWNLOAD_URL:-}" ]; then
-            echo "Missing repository Actions secret named eos."
+            echo "Missing repository Actions secret named EOS."
             exit 1
           fi
           # Convert a Dropbox preview link into a direct-download link without logging it.
