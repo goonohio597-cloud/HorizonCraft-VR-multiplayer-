@@ -64,10 +64,21 @@ final class Ui {
         }
         BLUE = GREEN = accent;
         BLUE_DARK = GREEN_DARK = dark;
-        BG = Color.rgb(13, 16, 22);
-        CARD = Color.argb(236, 22, 27, 35);
-        STONE = Color.rgb(33, 40, 51);
-        EDGE = Color.rgb(48, 58, 72);
+        if (THEME == 6) {
+            BG = Color.rgb(151, 224, 239);
+            CARD = Color.argb(190, 231, 249, 255);
+            STONE = Color.argb(178, 255, 255, 255);
+            EDGE = Color.argb(225, 255, 255, 255);
+            TEXT = Color.rgb(20, 54, 76);
+            MUTED = Color.rgb(65, 112, 133);
+        } else {
+            BG = Color.rgb(13, 16, 22);
+            CARD = Color.argb(236, 22, 27, 35);
+            STONE = Color.rgb(33, 40, 51);
+            EDGE = Color.rgb(48, 58, 72);
+            TEXT = Color.rgb(236, 240, 245);
+            MUTED = Color.rgb(146, 156, 170);
+        }
     }
     static final int WARN = Color.rgb(242, 184, 64);
     static final int SHADOW = Color.rgb(0, 0, 0);
@@ -100,17 +111,28 @@ final class Ui {
     /** A rounded panel: `fill`, an outline when `stroke` is not 0, corners of `radius` dp. */
     static Drawable rounded(Context c, int fill, int stroke, float radius) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
-        d.setCornerRadius(dp(c, radius));
-        if (stroke != 0) d.setStroke(Math.max(1, dp(c, 1)), stroke);
+        if (THEME == 6) {
+            int a = Math.min(245, Color.alpha(fill) + 24);
+            d.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+            d.setColors(new int[] {
+                    Color.argb(a, 255, 255, 255),
+                    Color.argb(Math.max(105, a - 55), 225, 247, 255)
+            });
+            d.setCornerRadius(dp(c, radius));
+            d.setStroke(Math.max(1, dp(c, 1.4f)), Color.argb(235, 255, 255, 255));
+        } else {
+            d.setColor(fill);
+            d.setCornerRadius(dp(c, radius));
+            if (stroke != 0) d.setStroke(Math.max(1, dp(c, 1)), stroke);
+        }
         return d;
     }
 
     /** A pressable background: `fill` with a ripple, lighter under the pointer. */
     static Drawable pressable(Context c, int fill, int stroke, float radius) {
         if (THEME == 6) {
-            fill = Color.argb(150, Color.red(fill), Color.green(fill), Color.blue(fill));
-            stroke = Color.argb(235, 255, 255, 255);
+            fill = Color.argb(178, 255, 255, 255);
+            stroke = Color.argb(245, 255, 255, 255);
         }
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {-android.R.attr.state_enabled}, rounded(c, shade(fill, 0.6f), stroke == 0 ? 0 : shade(stroke, 0.7f), radius));
@@ -137,9 +159,9 @@ final class Ui {
                 if (w <= 0 || h <= 0) return;
                 canvas.save();
                 canvas.translate(b.left, b.top);
-                int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : THEME == 6 ? Color.rgb(12, 48, 62) : Color.rgb(8, 11, 22);
-                int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : THEME == 6 ? Color.rgb(40, 126, 142) : Color.rgb(14, 24, 44);
-                int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : THEME == 6 ? Color.rgb(105, 205, 205) : Color.rgb(22, 52, 58);
+                int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : THEME == 6 ? Color.rgb(91, 180, 221) : Color.rgb(8, 11, 22);
+                int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : THEME == 6 ? Color.rgb(132, 218, 235) : Color.rgb(14, 24, 44);
+                int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : THEME == 6 ? Color.rgb(205, 248, 249) : Color.rgb(22, 52, 58);
                 paint.setShader(new LinearGradient(0, 0, 0, h,
                         new int[] {top, middle, horizon},
                         new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
@@ -183,6 +205,8 @@ final class Ui {
                         ? new int[] {Color.rgb(38, 20, 70), Color.rgb(23, 13, 48), Color.rgb(10, 7, 25)}
                         : THEME == 5
                         ? new int[] {Color.rgb(8, 65, 83), Color.rgb(5, 43, 62), Color.rgb(3, 24, 40)}
+                        : THEME == 6
+                        ? new int[] {Color.rgb(100, 190, 205), Color.rgb(61, 151, 181), Color.rgb(38, 115, 153)}
                         : new int[] {Color.rgb(20, 40, 52), Color.rgb(14, 28, 36), Color.rgb(9, 16, 22)};
                 float[] base = {0.70f, 0.80f, 0.90f};
                 float step = Math.max(8f, w / 48f);
@@ -363,9 +387,10 @@ final class Ui {
         b.setAllCaps(false);
         b.setTextSize(primary ? 17 : 15);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setTextColor(primary ? Color.WHITE : TEXT);
-        b.setBackground(primary ? pressable(c, BLUE, 0, 12) : pressable(c, STONE, EDGE, 12));
-        b.setMinHeight(dp(c, primary ? 52 : 44));
+        b.setTextColor(THEME == 6 ? (primary ? Color.rgb(15, 82, 112) : TEXT) : (primary ? Color.WHITE : TEXT));
+        b.setBackground(primary ? pressable(c, BLUE, 0, 15) : pressable(c, STONE, EDGE, 15));
+        b.setMinHeight(dp(c, primary ? 54 : 46));
+        if (THEME == 6) b.setElevation(dp(c, primary ? 5 : 2));
         b.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
         b.setStateListAnimator(null);
         return b;
