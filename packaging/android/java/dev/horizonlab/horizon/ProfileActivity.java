@@ -36,6 +36,7 @@ import java.nio.file.Files;
 public class ProfileActivity extends Activity implements View.OnClickListener {
     private static final int PICK = 7;
     private static final int PICK_DRIVER = 8;
+    private static final int PICK_WALLPAPER = 10;
     private static final int MS_LOGIN = 9;
     private File dir;
     private EditText name;
@@ -179,6 +180,29 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             card.addView(themeButton, Ui.gap(this, 8));
             card.addView(Ui.text(this, themeDescriptions[i], 12, Ui.MUTED, false), Ui.gap(this, 3));
         }
+        Ui.section(card, Ui.t("Фон лаунчера", "Launcher background"));
+        card.addView(Ui.text(this,
+                Ui.t("Добавьте свою картинку. Она будет обрезана под широкий экран Quest.", "Choose your own image. It is cropped to fit the Quest widescreen launcher."),
+                13, Ui.MUTED, false));
+        Button wallpaper = Ui.button(this, Ui.t("Загрузить обои", "Upload wallpaper"), true);
+        wallpaper.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Intent pickImage = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pickImage.addCategory(Intent.CATEGORY_OPENABLE);
+                pickImage.setType("image/*");
+                startActivityForResult(pickImage, PICK_WALLPAPER);
+            }
+        });
+        card.addView(wallpaper, Ui.gap(this, 8));
+        Button clearWallpaper = Ui.button(this, Ui.t("Вернуть стандартный фон", "Restore default background"), false);
+        clearWallpaper.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                getSharedPreferences("horizon_launcher", MODE_PRIVATE).edit().remove("wallpaper_path").apply();
+                new File(dir, "launcher-wallpaper").delete();
+                recreate();
+            }
+        });
+        card.addView(clearWallpaper, Ui.gap(this, 6));
 
         card = friendsBox;
         Ui.section(card, Ui.t("Профиль HorizonCraft", "HorizonCraft profile"));
@@ -623,7 +647,9 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackgroundColor(Color.argb(235, 16, 20, 27));
+        menu.setBackground(Ui.rounded(this,
+                Ui.THEME == 6 ? Color.argb(172, 222, 246, 255) : Color.argb(224, 13, 19, 31),
+                Ui.THEME == 6 ? Color.argb(235, 255, 255, 255) : Color.argb(110, 150, 180, 220), 22));
         menu.setPadding(Ui.dp(this, 12), Ui.dp(this, 18), Ui.dp(this, 12), Ui.dp(this, 12));
         menu.setElevation(Ui.dp(this, 6));
         LinearLayout logo = new LinearLayout(this);
@@ -633,9 +659,16 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         View mark = new View(this);
         mark.setBackground(Ui.rounded(this, Ui.GREEN, 0, 6));
         logo.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        LinearLayout logoWords = new LinearLayout(this);
+        logoWords.setOrientation(LinearLayout.VERTICAL);
         TextView logoText = Ui.text(this, "HorizonCraft", 17, Ui.TEXT, true);
         logoText.setPadding(Ui.dp(this, 10), 0, 0, 0);
-        logo.addView(logoText);
+        logoWords.addView(logoText);
+        TextView logoSub = Ui.text(this, "VR  ·  QUEST EDITION", 9, Ui.MUTED, true);
+        logoSub.setLetterSpacing(0.12f);
+        logoSub.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        logoWords.addView(logoSub);
+        logo.addView(logoWords);
         menu.addView(logo);
         final TextView[] entries = new TextView[pages.length];
         final Runnable refresh = new Runnable() {
@@ -681,7 +714,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 refresh.run();
             }
         });
-        root.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 220), -1));
+        root.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 216), -1));
         root.addView(content, new LinearLayout.LayoutParams(0, -1, 1));
         refresh.run();
         setContentView(root);
@@ -1723,6 +1756,38 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
             return;
         }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == PICK_WALLPAPER) {
+            try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                if (in == null) throw new Exception("Unable to open image");
+                File target = new File(dir, "launcher-wallpaper");
+                dir.mkdirs();
+                try (FileOutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[8192];
+                    int n;
+                    long total = 0;
+                    while ((n = in.read(buffer)) != -1) {
+                        total += n;
+                        if (total > 16L * 1024L * 1024L) throw new Exception("Image is too large (16 MB maximum)");
+                        out.write(buffer, 0, n);
+                    }
+                }
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(target.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    target.delete();
+                    throw new Exception("The selected file is not a supported image");
+                }
+                getSharedPreferences("horizon_launcher", MODE_PRIVATE).edit()
+                        .putString("wallpaper_path", target.getAbsolutePath()).apply();
+                recreate();
+            } catch (Exception e) {
+                message.setTextColor(Ui.WARN);
+                message.setText(Ui.t("Не удалось загрузить фон: ", "Could not load wallpaper: ")
+                        + (e.getMessage() == null ? "unknown error" : e.getMessage()));
+            }
+            return;
+        }
         if (request == PICK_DRIVER) {
             message.setTextColor(Ui.WARN);
             try {
