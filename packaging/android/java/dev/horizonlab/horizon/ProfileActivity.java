@@ -577,7 +577,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         brand.setLetterSpacing(0.02f);
         brand.setShadowLayer(Ui.dp(this, 8), 0, Ui.dp(this, 2), Color.argb(160, 0, 0, 0));
         brandBox.addView(brand);
-        TextView tagline = Ui.text(this, "Minecraft: Java Edition 26.3 · Meta Quest 3", 14, Ui.MUTED, false);
+        TextView tagline = Ui.text(this, "Minecraft: Java Edition 26.3  ·  Meta Quest 2", 14, Ui.MUTED, false);
         brandBox.addView(tagline);
         top.addView(brandBox, new LinearLayout.LayoutParams(0, -2, 1));
         badge = new TextView(this);
