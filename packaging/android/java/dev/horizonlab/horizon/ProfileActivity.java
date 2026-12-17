@@ -1156,7 +1156,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
-        if(radialNav!=null && (event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)==android.view.InputDevice.SOURCE_JOYSTICK) {
+        if(radialNav!=null && (event.getSource() & (android.view.InputDevice.SOURCE_JOYSTICK | android.view.InputDevice.SOURCE_GAMEPAD)) != 0) {
             float x=event.getAxisValue(MotionEvent.AXIS_RX), y=event.getAxisValue(MotionEvent.AXIS_RY);
             long now=android.os.SystemClock.uptimeMillis();
             if(Math.hypot(x,y)>.55 && now-lastStickMove>230){radialNav.move(x,y);lastStickMove=now;}
@@ -1170,7 +1170,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
 
     @Override
     public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
-        if(radialNav!=null && (keyCode==android.view.KeyEvent.KEYCODE_BUTTON_R1 || keyCode==android.view.KeyEvent.KEYCODE_BUTTON_A)) {
+        if(radialNav!=null && (keyCode==android.view.KeyEvent.KEYCODE_BUTTON_R2 || keyCode==android.view.KeyEvent.KEYCODE_BUTTON_R1)) {
             if(event.getRepeatCount()==0)radialNav.activate();
             return true;
         }
