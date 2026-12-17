@@ -1,5 +1,7 @@
 FROM rust:1.90-bookworm AS build
 WORKDIR /app
+COPY crates/horizon-friends/ ./crates/horizon-friends/
+COPY crates/horizon-relay/ ./crates/horizon-relay/
 COPY services/horizon-presence/ ./services/horizon-presence/
 WORKDIR /app/services/horizon-presence
 RUN cargo build --release
