@@ -282,7 +282,7 @@ impl Game<'_> {
             protocol: PROTOCOL_VERSION,
             game: GAME_VERSION.to_owned(),
             relay: horizon_client::net::friends_relay_setting(),
-            path: PathMode::from_env(),
+            path: PathMode::RelayOnly,
             port: std::env::var("HORIZON_FRIENDS_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
