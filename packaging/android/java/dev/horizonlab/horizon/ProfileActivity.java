@@ -657,6 +657,12 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         };
         for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
+        final Runnable refresh = new Runnable() {
+            public void run() {
+                for (int i = 0; i < pages.length; i++) pages[i].setVisibility(i == shown ? View.VISIBLE : View.GONE);
+                if (radialNav != null) radialNav.setSelected(shown);
+            }
+        };
         radialNav = new RadialNavView(this, names);
         radialNav.setOnActivate(new Runnable() {
             public void run() { shown = radialNav.selected; refresh.run(); }
@@ -690,6 +696,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         Runnable onActivate;
         RadialNavView(android.content.Context c, String[] labels) { super(c); this.labels=labels; setFocusable(true); }
         void setOnActivate(Runnable r) { onActivate=r; }
+        void setSelected(int value) { selected=Math.max(0,Math.min(labels.length-1,value)); invalidate(); }
         void activate() { if(onActivate!=null) onActivate.run(); }
         void move(float x,float y) {
             if(Math.hypot(x,y)<0.55) return;
