@@ -2,6 +2,10 @@
 //! Run behind HTTPS; the game must never send world secrets to an untrusted
 //! transport. The join code is delivered only to the addressed online player.
 use serde_json::{json, Value};
+use horizon_relay::{Config as RelayConfig, Relay};
+use futures_util::{SinkExt, StreamExt};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream as AsyncTcpStream};
+use tokio_tungstenite::{accept_async, tungstenite::Message};
 use std::{
     collections::{HashMap, VecDeque},
     io::{Read, Write},
@@ -222,13 +226,91 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
         _ => response(&mut stream, "404 Not Found", json!({"error":"unknown endpoint"})),
     }
 }
-fn main() {
-    let addr = std::env::var("PRESENCE_BIND").ok().or_else(|| std::env::var("PORT").ok().map(|p| format!("0.0.0.0:{p}"))).unwrap_or_else(|| "0.0.0.0:8081".into());
-    let listener = TcpListener::bind(&addr).unwrap_or_else(|e| { eprintln!("bind {addr}: {e}"); std::process::exit(1) });
-    println!("horizon-presence listening on {addr}; put it behind HTTPS before public use");
+/// Carry one WebSocket connection to the local raw TCP relay. Gameplay
+/// frames remain end-to-end encrypted by horizon-friends; this bridge only
+/// transports opaque bytes.
+async fn websocket_relay(stream: AsyncTcpStream) {
+    let Ok(websocket) = accept_async(stream).await else { return; };
+    let Ok(relay) = AsyncTcpStream::connect("127.0.0.1:7001").await else { return; };
+    let (mut ws_write, mut ws_read) = websocket.split();
+    let (mut relay_read, mut relay_write) = tokio::io::split(relay);
+    let client_to_relay = async {
+        while let Some(message) = ws_read.next().await {
+            match message {
+                Ok(Message::Binary(bytes)) => relay_write.write_all(&bytes).await?,
+                Ok(Message::Ping(_)) | Ok(Message::Pong(_)) => {},
+                Ok(Message::Close(_)) | Err(_) => break,
+                Ok(_) => {},
+            }
+        }
+        Ok::<(), std::io::Error>(())
+    };
+    let relay_to_client = async {
+        let mut buffer = vec![0u8; 16 * 1024];
+        loop {
+            let count = relay_read.read(&mut buffer).await?;
+            if count == 0 { break; }
+            ws_write.send(Message::Binary(buffer[..count].to_vec().into()))
+                .await.map_err(std::io::Error::other)?;
+        }
+        Ok::<(), std::io::Error>(())
+    };
+    tokio::select! {
+        _ = client_to_relay => {},
+        _ = relay_to_client => {},
+    }
+}
+
+async fn dispatch(mut stream: AsyncTcpStream, state: Arc<Mutex<State>>) {
+    let mut peek = [0u8; 2048];
+    let is_relay = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let n = stream.peek(&mut peek).await?;
+            if n == 0 { return Ok::<bool, std::io::Error>(false); }
+            if let Some(end) = peek[..n].windows(2).position(|w| w == b"\\r\\n") {
+                let line = String::from_utf8_lossy(&peek[..end]);
+                return Ok(line.starts_with("GET /relay "));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }).await.ok().and_then(Result::ok).unwrap_or(false);
+    if is_relay {
+        websocket_relay(stream).await;
+    } else if let Ok(mut standard) = stream.into_std() {
+        let _ = standard.set_nonblocking(false);
+        let _ = std::thread::Builder::new().name("presence-http".into())
+            .spawn(move || handle(standard, state));
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let relay_listener = TcpListener::bind("127.0.0.1:7001")
+        .unwrap_or_else(|e| { eprintln!("bind local relay: {e}"); std::process::exit(1) });
+    let relay_config = RelayConfig::from_env().unwrap_or_else(|e| {
+        eprintln!("relay config: {e}"); std::process::exit(1)
+    });
+    let relay = Relay::new(relay_config);
+    let _relay_thread = std::thread::Builder::new().name("horizon-raw-relay".into())
+        .spawn(move || relay.serve(relay_listener)).expect("start local relay");
+
+    let addr = std::env::var("PRESENCE_BIND").ok()
+        .or_else(|| std::env::var("PORT").ok().map(|p| format!("0.0.0.0:{p}")))
+        .unwrap_or_else(|| "0.0.0.0:8081".into());
+    let listener = tokio::net::TcpListener::bind(&addr).await
+        .unwrap_or_else(|e| { eprintln!("bind {addr}: {e}"); std::process::exit(1) });
+    println!("horizon-presence and WSS gameplay relay listening on {addr}");
     let state = Arc::new(Mutex::new(State::default()));
-    for stream in listener.incoming().flatten() {
-        let state = state.clone();
-        let _ = std::thread::Builder::new().name("presence-http".into()).spawn(move || handle(stream, state));
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => {
+                let state = state.clone();
+                tokio::spawn(async move { dispatch(stream, state).await; });
+            }
+            Err(error) => {
+                eprintln!("presence accept: {error}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
     }
 }
