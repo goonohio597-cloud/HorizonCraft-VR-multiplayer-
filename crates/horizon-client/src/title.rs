@@ -111,6 +111,37 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
     );
 }
 
+/// A compact disc made from horizontal spans, so the radial title menu does
+/// not need another texture or a shader. The two-pixel rows keep the cost low
+/// on Quest while retaining a smooth-looking round silhouette.
+fn draw_disc(atlas: &HudAtlas, batch: &mut HudBatch, cx: f32, cy: f32, radius: i32, color: u32) {
+    for row in (-radius..=radius).step_by(2) {
+        let half = ((radius * radius - row * row) as f32).sqrt();
+        batch.fill(
+            atlas,
+            (cx - half).floor(),
+            (cy + row as f32).floor(),
+            (half * 2.0).ceil(),
+            2.0,
+            color,
+        );
+    }
+}
+
+fn radial_description(id: u8) -> &'static str {
+    match id {
+        1 => "Start a world or create a new one.",
+        4 => "Join multiplayer servers and play online.",
+        5 => "Add friends and join their worlds.",
+        8 => "Play with your Minecraft Realms worlds.",
+        3 => "Change game, video, audio and controller settings.",
+        6 => "Change the game's language.",
+        7 => "Adjust accessibility and comfort options.",
+        2 => "Close HorizonCraft.",
+        _ => "",
+    }
+}
+
 /// `OptimizeWorldScreen.DIMENSION_COLORS`.
 fn dimension_color(level: &str) -> u32 {
     match level {
@@ -755,6 +786,11 @@ impl Title {
         }
         self
     }
+    /// Whether the title is showing its controller-first radial home menu.
+    pub fn radial_menu_active(&self) -> bool {
+        matches!(self.mode, Mode::Main)
+    }
+
     pub fn new(saves: PathBuf, resources: &Path) -> Self {
         use chrono::Datelike;
         let today = chrono::Local::now();
@@ -1772,81 +1808,44 @@ impl Title {
         };
         match &self.mode {
             Mode::Main => {
+                // Eight large, evenly spaced destinations around one ring.
+                // The order follows the circle clockwise from Play.
                 let cx = (w / 2.0).floor();
-                let y = (h / 4.0).floor() + 48.0;
-                let mut buttons = vec![
-                    b(
-                        cx - 100.0,
-                        y,
-                        200.0,
-                        &lang::get_or("menu.singleplayer", "Singleplayer"),
-                        true,
-                        1,
-                    ),
-                    b(
-                        cx - 100.0,
-                        y + 24.0,
-                        200.0,
-                        &lang::get_or("menu.multiplayer", "Multiplayer"),
-                        self.allows_multiplayer,
-                        4,
-                    ),
-                    b(
-                        cx - 100.0,
-                        y + 48.0,
-                        200.0,
-                        &lang::get_or("menu.online", "Minecraft Realms"),
-                        // TitleScreen.createNormalMenuOptions: Realms is off when
-                        // multiplayer is.
-                        self.allows_multiplayer,
-                        8,
-                    ),
-                    b(
-                        cx - 100.0,
-                        y + 96.0,
-                        98.0,
-                        &lang::get_or("menu.options", "Options..."),
-                        true,
-                        3,
-                    )
-                    .does(crate::widgets::Action::Options),
-                    b(
-                        cx + 2.0,
-                        y + 96.0,
-                        98.0,
-                        &lang::get_or("menu.quit", "Quit Game"),
-                        true,
-                        2,
-                    )
-                    .does(crate::widgets::Action::Exit),
+                let cy = (h / 2.0).floor() - 8.0;
+                let ring = [
+                    (0.0, -104.0, 1, "menu.singleplayer", "Play", true),
+                    (74.0, -74.0, 4, "menu.multiplayer", "Multiplayer", self.allows_multiplayer),
+                    (104.0, 0.0, 5, "gui.friends.open", "Friends", true),
+                    (74.0, 74.0, 8, "menu.online", "Realms", self.allows_multiplayer),
+                    (0.0, 104.0, 3, "menu.options", "Settings", true),
+                    (-74.0, 74.0, 6, "options.language", "Language", true),
+                    (-104.0, 0.0, 7, "options.accessibility", "Access", true),
+                    (-74.0, -74.0, 2, "menu.quit", "Quit", true),
                 ];
-                // CommonButtons' icon buttons; Horizon's Join a Friend (an
-                // invite code) sits behind vanilla's Friends button.
-                for (i, (key, plain, id, icon)) in [
-                    ("gui.friends.open", "Friends", 5, "friends/friends"),
-                    ("options.language", "Language...", 6, "icon/language"),
-                    (
-                        "options.accessibility",
-                        "Accessibility Settings...",
-                        7,
-                        "icon/accessibility",
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let mut button = b(
-                        cx - 34.0 + i as f32 * 24.0,
-                        y + 72.0,
-                        20.0,
-                        &lang::get_or(key, plain),
-                        true,
-                        id,
-                    );
-                    button.icon = Some((icon, 15.0));
-                    buttons.push(button);
-                }
-                buttons
+                ring.into_iter()
+                    .map(|(dx, dy, id, key, plain, enabled)| {
+                        let mut button = b(
+                            cx + dx - 24.0,
+                            cy + dy - 24.0,
+                            48.0,
+                            &lang::get_or(key, plain),
+                            enabled,
+                            id,
+                        );
+                        button.icon = match id {
+                            5 => Some(("friends/friends", 22.0)),
+                            6 => Some(("icon/language", 22.0)),
+                            7 => Some(("icon/accessibility", 22.0)),
+                            _ => None,
+                        };
+                        if id == 3 {
+                            button.action = Some(crate::widgets::Action::Options);
+                        } else if id == 2 {
+                            button.action = Some(crate::widgets::Action::Exit);
+                        }
+                        button
+                    })
+                    .collect()
             }
             Mode::Select { worlds, selected } => {
                 let world = selected.and_then(|i| worlds.get(i));
@@ -2457,7 +2456,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     /// buttons' own message and tooltip, in the order the screen adds them.
     fn button_narration(&self, b: &Button) -> crate::widgets::Narratable {
         use crate::widgets::Narratable;
-        let rect = [b.x, b.y, b.w, 20.0];
+        let rect = [b.x, b.y, b.w, if matches!(self.mode, Mode::Main) { 48.0 } else { 20.0 }];
         match &self.mode {
             Mode::Main => {}
             Mode::Create {
@@ -3225,21 +3224,74 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 h,
             ),
         }
+        let radial_main = matches!(self.mode, Mode::Main);
+        let mut radial_selected: Option<(String, &'static str)> = None;
         for b in self.buttons(w, h) {
-            crate::widgets::record(&b.label, [b.x, b.y, b.w, 20.0], b.enabled);
+            let button_h = if radial_main { 48.0 } else { 20.0 };
+            crate::widgets::record(&b.label, [b.x, b.y, b.w, button_h], b.enabled);
             // Realms' icon buttons have no label to record.
             if b.enabled && b.label.trim().is_empty() {
-                crate::widgets::target([b.x, b.y, b.w, 20.0]);
+                crate::widgets::target([b.x, b.y, b.w, button_h]);
             }
             if let Some(action) = b.action.filter(|_| !self.preparing) {
-                crate::widgets::declare_action(action, [b.x, b.y, b.w, 20.0], b.enabled);
+                crate::widgets::declare_action(action, [b.x, b.y, b.w, button_h], b.enabled);
             }
             let inside =
-                cursor.0 >= b.x && cursor.0 < b.x + b.w && cursor.1 >= b.y && cursor.1 < b.y + 20.0;
+                cursor.0 >= b.x && cursor.0 < b.x + b.w && cursor.1 >= b.y && cursor.1 < b.y + button_h;
             crate::widgets::narratable(|| self.button_narration(&b).hovered(inside));
             crate::widgets::widget_cursor(inside, b.enabled);
             let is_focused = self.focused_button == Some(b.id);
             let hover = b.enabled && (inside || is_focused);
+            if radial_main {
+                let cx = b.x + b.w / 2.0;
+                let cy = b.y + button_h / 2.0;
+                if hover {
+                    draw_disc(atlas, batch, cx, cy, 29, rgba(188, 92, 255, 235));
+                }
+                draw_disc(
+                    atlas,
+                    batch,
+                    cx,
+                    cy,
+                    24,
+                    if b.enabled { rgba(23, 21, 43, 245) } else { rgba(55, 55, 62, 220) },
+                );
+                draw_disc(
+                    atlas,
+                    batch,
+                    cx,
+                    cy,
+                    20,
+                    if hover { rgba(73, 36, 105, 255) } else { rgba(34, 30, 58, 245) },
+                );
+                let icon_color = if b.enabled { u32::MAX } else { rgba(150, 150, 155, 255) };
+                if let Some((icon, size)) = b.icon {
+                    batch.sprite_scaled(
+                        atlas,
+                        &format!("gui/sprites/{icon}"),
+                        cx - size / 2.0,
+                        cy - size / 2.0,
+                        size,
+                        size,
+                        icon_color,
+                    );
+                } else {
+                    let glyph = match b.id {
+                        1 => "P",
+                        4 => "M",
+                        8 => "R",
+                        3 => "S",
+                        2 => "X",
+                        _ => "?",
+                    };
+                    let gw = HudBatch::text_width(atlas, glyph);
+                    batch.text(atlas, glyph, cx - gw / 2.0, cy - 4.0, icon_color, false);
+                }
+                if hover {
+                    radial_selected = Some((b.label.clone(), radial_description(b.id)));
+                }
+                continue;
+            }
             let sprite = if !b.enabled {
                 "gui/sprites/widget/button_disabled"
             } else if hover {
@@ -3289,6 +3341,32 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     u32::MAX,
                 );
             }
+        }
+        if radial_main {
+            let title = radial_selected
+                .as_ref()
+                .map(|(label, _)| label.as_str())
+                .unwrap_or("Choose a destination");
+            let description = radial_selected
+                .as_ref()
+                .map(|(_, description)| *description)
+                .unwrap_or("Move the right stick to highlight an icon, then pull the trigger.");
+            let title_width = HudBatch::text_width(atlas, title);
+            let description_width = HudBatch::text_width(atlas, description);
+            let info_y = (h / 2.0).floor() + 143.0;
+            batch.fill(atlas, w / 2.0 - 190.0, info_y - 5.0, 380.0, 34.0, rgba(12, 14, 28, 205));
+            batch.text(atlas, title, w / 2.0 - title_width / 2.0, info_y, rgba(224, 188, 255, 255), false);
+            batch.text(
+                atlas,
+                description,
+                w / 2.0 - description_width / 2.0,
+                info_y + 13.0,
+                rgba(224, 230, 245, 255),
+                false,
+            );
+            let hint = "RIGHT STICK  SELECT     TRIGGER  OPEN";
+            let hint_width = HudBatch::text_width(atlas, hint);
+            batch.text(atlas, hint, w / 2.0 - hint_width / 2.0, h - 24.0, rgba(178, 150, 220, 255), false);
         }
         if let Some(from) = fade_from {
             self.draw_onboarding_logo(atlas, batch, w, from);
@@ -3482,10 +3560,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 return (Action::Credits, true);
             }
         }
+        let button_h = if matches!(self.mode, Mode::Main) { 48.0 } else { 20.0 };
         let hit = self
             .buttons(w, h)
             .into_iter()
-            .find(|b| b.enabled && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + 20.0)
+            .find(|b| b.enabled && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + button_h)
             .map(|b| b.id);
         if hit.is_some() {
             self.focused_button = hit;
