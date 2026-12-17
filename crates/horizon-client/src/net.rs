@@ -440,6 +440,7 @@ pub fn friends_relay_setting() -> Option<String> {
     crate::ui_theme::preference(&dir, "friendsRelay")
         .filter(|r| !r.is_empty())
         .or_else(horizon_friends::relay_url)
+        .or_else(|| Some("wss://horizoncraft-presence-i7i8.onrender.com/relay".to_owned()))
 }
 /// Remember the relay typed on Join a friend (empty forgets it).
 pub fn save_friends_relay(relay: &str) {
@@ -461,7 +462,7 @@ fn join_friend(code: &str, lang: &Language, send: &Sender<Event>) -> Result<(Str
         relay: friends_relay_setting(),
         protocol: PROTOCOL_VERSION,
         game: horizon_protocol::GAME_VERSION.to_owned(),
-        path: PathMode::from_env(),
+        path: PathMode::RelayOnly,
     })
     .map_err(|e| Reason::plain(e.to_string()))?;
     status(
