@@ -1405,11 +1405,11 @@ impl super::Game<'_> {
         // right trigger confirms the focused icon instead of requiring a
         // second hand-aim gesture at the panel.
         let pointer = if radial_title {
-            match (xr_pad, self.renderer.as_ref()) {
-                (Some(pad), Some(renderer)) => Some((
+            match (xr_pad, self.renderer.as_ref(), self.gui_scale()) {
+                (Some(pad), Some(renderer), Some(batch)) => Some((
                     [
-                        (self.cursor.0 / renderer.config.width as f32).clamp(0.0, 1.0),
-                        (self.cursor.1 / renderer.config.height as f32).clamp(0.0, 1.0),
+                        (self.cursor.0 * batch.scale / renderer.config.width as f32).clamp(0.0, 1.0),
+                        (self.cursor.1 * batch.scale / renderer.config.height as f32).clamp(0.0, 1.0),
                     ],
                     pad.triggers[1] > 0.5,
                 )),
