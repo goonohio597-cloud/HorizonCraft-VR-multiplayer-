@@ -6,6 +6,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.view.MotionEvent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -586,6 +588,9 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         TextView tagline = Ui.text(this, "Minecraft: Java Edition 26.3  ·  Meta Quest 2", 14, Ui.MUTED, false);
         brandBox.addView(tagline);
         top.addView(brandBox, new LinearLayout.LayoutParams(0, -2, 1));
+        final ProfileAvatarView profileAvatar = new ProfileAvatarView(this);
+        profileAvatar.setContentDescription(Ui.t("Профиль", "Profile"));
+        top.addView(profileAvatar, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
         badge = new TextView(this);
         badge.setTextSize(14);
         badge.setTextColor(Color.WHITE);
@@ -665,6 +670,9 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         });
         root.addView(radialNav, new LinearLayout.LayoutParams(Ui.dp(this, 244), -1));
         root.addView(content, new LinearLayout.LayoutParams(0, -1, 1));
+        profileAvatar.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { shown = 6; refresh.run(); }
+        });
         refresh.run();
         setContentView(root);
         hideBars();
@@ -730,6 +738,31 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 return true;
             }
             return true;
+        }
+    }
+
+
+    /** Glossy teal person avatar matching the supplied profile-button reference. */
+    private static final class ProfileAvatarView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ProfileAvatarView(android.content.Context c) { super(c); setClickable(true); }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float w=getWidth(),h=getHeight(),cx=w*.5f;
+            p.setShader(new android.graphics.LinearGradient(0,0,w,h,
+                    new int[]{Color.WHITE,Color.rgb(220,249,252),Color.WHITE},null,Shader.TileMode.CLAMP));
+            c.drawRoundRect(0,0,w,h,Ui.dp(getContext(),15),Ui.dp(getContext(),15),p); p.setShader(null);
+            p.setColor(Color.rgb(0,104,117)); c.drawOval(w*.10f,h*.43f,w*.90f,h*.96f,p);
+            p.setShader(new RadialGradient(cx-w*.12f,h*.61f,w*.58f,
+                    new int[]{Color.rgb(136,246,250),Color.rgb(0,166,181),Color.rgb(0,87,103)},null,Shader.TileMode.CLAMP));
+            c.drawOval(w*.17f,h*.43f,w*.83f,h*.94f,p); p.setShader(null);
+            p.setColor(Color.rgb(0,104,117)); c.drawCircle(cx,h*.29f,w*.225f,p);
+            p.setShader(new RadialGradient(cx-w*.07f,h*.20f,w*.28f,
+                    new int[]{Color.rgb(210,255,255),Color.rgb(49,207,219),Color.rgb(0,105,121)},null,Shader.TileMode.CLAMP));
+            c.drawCircle(cx,h*.29f,w*.20f,p); p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Ui.dp(getContext(),1.5f)); p.setColor(Color.WHITE);
+            c.drawRoundRect(1,1,w-1,h-1,Ui.dp(getContext(),15),Ui.dp(getContext(),15),p);
+            p.setStyle(Paint.Style.FILL);
         }
     }
 
