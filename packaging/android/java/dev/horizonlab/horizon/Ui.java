@@ -2,6 +2,8 @@ package com.goonohio.horizoncraftvr;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -46,11 +48,26 @@ final class Ui {
     static int TEXT = Color.rgb(236, 240, 245);
     static int MUTED = Color.rgb(146, 156, 170);
     static int THEME = 0;
+    private static Bitmap customWallpaper;
 
     /** Load the launcher's saved appearance before creating any views. */
     static void applyTheme(Context c) {
-        THEME = c.getSharedPreferences("horizon_launcher", Context.MODE_PRIVATE)
-                .getInt("theme", 0);
+        android.content.SharedPreferences prefs = c.getSharedPreferences("horizon_launcher", Context.MODE_PRIVATE);
+        THEME = prefs.getInt("theme", 0);
+        customWallpaper = null;
+        String wallpaperPath = prefs.getString("wallpaper_path", "");
+        if (wallpaperPath != null && !wallpaperPath.isEmpty()) {
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(wallpaperPath, bounds);
+                int sample = 1;
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                customWallpaper = BitmapFactory.decodeFile(wallpaperPath, opts);
+            } catch (Exception ignored) { customWallpaper = null; }
+        }
         int accent;
         int dark;
         switch (THEME) {
@@ -162,10 +179,23 @@ final class Ui {
                 int top = THEME == 4 ? Color.rgb(8, 4, 28) : THEME == 5 ? Color.rgb(3, 25, 43) : THEME == 6 ? Color.rgb(91, 180, 221) : Color.rgb(8, 11, 22);
                 int middle = THEME == 4 ? Color.rgb(34, 12, 67) : THEME == 5 ? Color.rgb(5, 67, 86) : THEME == 6 ? Color.rgb(132, 218, 235) : Color.rgb(14, 24, 44);
                 int horizon = THEME == 4 ? Color.rgb(66, 30, 105) : THEME == 5 ? Color.rgb(9, 112, 125) : THEME == 6 ? Color.rgb(205, 248, 249) : Color.rgb(22, 52, 58);
-                paint.setShader(new LinearGradient(0, 0, 0, h,
-                        new int[] {top, middle, horizon},
-                        new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
+                if (customWallpaper != null && !customWallpaper.isRecycled()) {
+                    float scale = Math.max(w / customWallpaper.getWidth(), h / customWallpaper.getHeight());
+                    float dw = customWallpaper.getWidth() * scale, dh = customWallpaper.getHeight() * scale;
+                    RectF dst = new RectF((w - dw) * 0.5f, (h - dh) * 0.5f,
+                            (w + dw) * 0.5f, (h + dh) * 0.5f);
+                    canvas.drawBitmap(customWallpaper, null, dst, paint);
+                    paint.setShader(new LinearGradient(0, 0, 0, h,
+                            new int[] {Color.argb(45, 4, 24, 40), Color.argb(95, 5, 40, 60), Color.argb(155, 4, 24, 40)},
+                            new float[] {0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(0, 0, w, h, paint);
+                    paint.setShader(null);
+                } else {
+                    paint.setShader(new LinearGradient(0, 0, 0, h,
+                            new int[] {top, middle, horizon},
+                            new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(0, 0, w, h, paint);
+                }
                 // The glow over the hills.
                 int glow = THEME == 4 ? Color.rgb(145, 55, 255) : THEME == 5 ? Color.rgb(20, 190, 205) : THEME == 6 ? Color.rgb(175, 255, 255) : BLUE;
                 paint.setShader(new RadialGradient(w * 0.68f, h * 0.78f, Math.max(w, h) * 0.55f,
