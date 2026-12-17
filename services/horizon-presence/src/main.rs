@@ -287,9 +287,12 @@ async fn dispatch(mut stream: AsyncTcpStream, state: Arc<Mutex<State>>) {
 async fn main() {
     let relay_listener = TcpListener::bind("127.0.0.1:7001")
         .unwrap_or_else(|e| { eprintln!("bind local relay: {e}"); std::process::exit(1) });
-    let relay_config = RelayConfig::from_env().unwrap_or_else(|e| {
+    let mut relay_config = RelayConfig::from_env().unwrap_or_else(|e| {
         eprintln!("relay config: {e}"); std::process::exit(1)
     });
+    // All WebSocket clients arrive at the raw relay from this same loopback
+    // bridge, so per-address quotas would incorrectly treat every player as one.
+    relay_config.per_address = false;
     let relay = Relay::new(relay_config);
     let _relay_thread = std::thread::Builder::new().name("horizon-raw-relay".into())
         .spawn(move || relay.serve(relay_listener)).expect("start local relay");
