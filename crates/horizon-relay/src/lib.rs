@@ -58,10 +58,13 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            max_hosts: 1000,
-            max_bridges: 200,
+            // Small free-hosting target: at most three actively shared worlds.
+            // Solo worlds never open a friends Host, so they consume no host slot.
+            max_hosts: 3,
+            // Up to eight player sessions per hosted world, with a little headroom.
+            max_bridges: 24,
             max_pending_per_host: 8,
-            max_connections: 4096,
+            max_connections: 64,
             session_rate: 1024.0 * 1024.0,
             total_rate: 100.0 * 1_000_000.0 / 8.0,
             rates: Rates::default(),
