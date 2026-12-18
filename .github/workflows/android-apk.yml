@@ -231,6 +231,7 @@ jobs:
           test -s target/android/horizon.apk
           unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libopenxr_loader.so'
           unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libEOSSDK.so'
+          unzip -p target/android/horizon.apk classes.dex | strings | grep -q 'com/epicgames/mobile/eossdk/EOSSDK'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/bin/java'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/lib/libc++_shared.so'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/exporters/manifest.json'
