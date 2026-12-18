@@ -2374,11 +2374,10 @@ pub fn eos_p2p_pipe(
     endpoint: Arc<dyn horizon_friends::EosP2pEndpoint>,
 ) -> horizon_protocol::connection::Pipe {
     let (game, transport) = horizon_protocol::connection::Pipe::pair();
-    let (outbound, _unused) = horizon_protocol::connection::Pipe::pair();
+    let mut outbound = transport.try_clone();
     let reader = horizon_friends::EosP2pStream::new(endpoint);
     let mut writer = reader.writer_clone();
     let mut inbound = transport;
-    let mut outbound = outbound;
     std::thread::Builder::new()
         .name("horizon-eos-p2p-in".into())
         .spawn(move || {
