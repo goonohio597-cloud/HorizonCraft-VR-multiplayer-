@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HorizonCraft VR Multiplayer</string>
+    <!-- EOS Android callback scheme; the Client ID is public and must be lowercase. -->
+    <string name="eos_login_protocol_scheme">xyza7891bebaib9whd4d8gyu8o3uuzjl</string>
 </resources>
