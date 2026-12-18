@@ -18,35 +18,19 @@ mkdir -p "$OUT/stage/lib/arm64-v8a"
 if [ -n "${OPENXR_LOADER:-}" ]; then
   cp "$OPENXR_LOADER" "$OUT/stage/lib/arm64-v8a/libopenxr_loader.so"
 fi
-# Epic Online Services Android runtime (ARM64). The workflow resolves this from
-# the pinned Android SDK archive; local builds may set EOS_SDK_LIB explicitly.
-if [ -n "${EOS_SDK_LIB:-}" ]; then
-  test -s "$EOS_SDK_LIB"
-  cp "$EOS_SDK_LIB" "$OUT/stage/lib/arm64-v8a/libEOSSDK.so"
-fi
 # HorizonActivity (the soft keyboard bridge) -> classes.dex.
 rm -rf "$OUT/java" && mkdir -p "$OUT/java/classes" "$OUT/java/src/com/goonohio/horizoncraftvr"
-# Epic Android AAR supplies the Java-side EOSSDK.init(Activity) bridge.
-# The workflow passes the AAR from the pinned EOS SDK archive.
-EOS_CLASSES=""
-if [ -n "${EOS_ANDROID_AAR:-}" ]; then
-  mkdir -p "$OUT/java/eos"
-  unzip -p "$EOS_ANDROID_AAR" classes.jar > "$OUT/java/eos/classes.jar"
-  test -s "$OUT/java/eos/classes.jar"
-  EOS_CLASSES="$OUT/java/eos/classes.jar"
-fi
+# WSS relay multiplayer has no Epic Android Java SDK dependency.
 # Test builds (HORIZON_LOG_URL set): the launcher's updater asks the PC's dev server
 # (version.json beside the log URL) instead of GitHub. Release builds: empty.
 DEV_SERVER="${HORIZON_LOG_URL:+${HORIZON_LOG_URL%/log}}"
 printf 'package com.goonohio.horizoncraftvr;\nfinal class DevServer {\n    static final String URL = "%s";\n    private DevServer() {}\n}\n' \
   "${DEV_SERVER:-}" > "$OUT/java/src/com/goonohio/horizoncraftvr/DevServer.java"
 JAVA_CP="$PLATFORM"
-if [ -n "$EOS_CLASSES" ]; then JAVA_CP="$JAVA_CP:$EOS_CLASSES"; fi
 "${JAVAC:-javac}" --release 8 -nowarn -classpath "$JAVA_CP" -d "$OUT/java/classes" \
   $(find packaging/android/java "$OUT/java/src" -name '*.java')
 DEX_INPUTS=()
 while IFS= read -r class; do DEX_INPUTS+=("$class"); done < <(find "$OUT/java/classes" -name '*.class')
-if [ -n "$EOS_CLASSES" ]; then DEX_INPUTS+=("$EOS_CLASSES"); fi
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$OUT/java" "${DEX_INPUTS[@]}"
 rm -rf "$OUT/res" && mkdir -p "$OUT/res"
 "$BT/aapt2" compile --dir packaging/android/res -o "$OUT/res/res.zip"
@@ -65,7 +49,7 @@ with zipfile.ZipFile(f"{out}/unaligned.apk", "a", zipfile.ZIP_DEFLATED) as z:
     z.write(f"{out}/java/classes.dex", "classes.dex")
     z.write(f"{out}/stage/lib/arm64-v8a/libhorizon.so", "lib/arm64-v8a/libhorizon.so")
     import os
-    for extra in ("libopenxr_loader.so", "libEOSSDK.so"):
+    for extra in ("libopenxr_loader.so",):
         path = f"{out}/stage/lib/arm64-v8a/{extra}"
         if os.path.exists(path):
             z.write(path, f"lib/arm64-v8a/{extra}")
