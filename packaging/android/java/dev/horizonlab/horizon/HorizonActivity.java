@@ -12,6 +12,7 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import com.epicgames.mobile.eossdk.EOSSDK;
 
 /**
  * NativeActivity plus a text bridge: an invisible view takes the soft
@@ -51,6 +52,11 @@ public class HorizonActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (EOS_SDK_LOADED) {
+            // Epic requires the current Android Activity to be registered on the UI thread
+            // before native EOS_Initialize is called. Repeat on recreated activities.
+            EOSSDK.init(this);
+        }
         applyCutout(this);
         sink = new TextSink(this);
         addContentView(sink, new ViewGroup.LayoutParams(1, 1));
