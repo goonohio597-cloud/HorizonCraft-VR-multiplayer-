@@ -273,20 +273,41 @@ async fn websocket_relay(stream: AsyncTcpStream) {
 
 async fn dispatch(mut stream: AsyncTcpStream, state: Arc<Mutex<State>>) {
     let mut peek = [0u8; 2048];
-    let is_relay = tokio::time::timeout(Duration::from_secs(5), async {
+    // Peek without consuming the HTTP upgrade: the relay and HTTP handlers
+    // must receive the original request bytes unchanged. The CRLF here must
+    // be actual HTTP line-ending bytes, not the four printable escape chars.
+    let request_line = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let n = stream.peek(&mut peek).await?;
-            if n == 0 { return Ok::<bool, std::io::Error>(false); }
-            if let Some(end) = peek[..n].windows(2).position(|w| w == b"\\r\\n") {
-                let line = String::from_utf8_lossy(&peek[..end]);
-                return Ok(line.starts_with("GET /relay "));
+            if n == 0 { return Ok::<String, std::io::Error>(String::new()); }
+            if let Some(end) = peek[..n].windows(2).position(|w| w == b"\r\n") {
+                return Ok(String::from_utf8_lossy(&peek[..end]).into_owned());
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-    }).await.ok().and_then(Result::ok).unwrap_or(false);
-    if is_relay {
+    }).await.ok().and_then(Result::ok).unwrap_or_default();
+
+    if request_line.starts_with("GET /relay ") {
         websocket_relay(stream).await;
-    } else if let Ok(mut standard) = stream.into_std() {
+        return;
+    }
+
+    // Render's port detector and /health check get an immediate response
+    // directly from the Tokio socket, before a detached std thread is needed.
+    if request_line.starts_with("GET /health ")
+        || request_line.starts_with("HEAD /health ")
+        || request_line.starts_with("GET / ")
+        || request_line.starts_with("HEAD / ")
+    {
+        let body = if request_line.starts_with("HEAD ") { "" } else { "{\"ok\":true}" };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{body}"
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        return;
+    }
+
+    if let Ok(mut standard) = stream.into_std() {
         let _ = standard.set_nonblocking(false);
         let _ = std::thread::Builder::new().name("presence-http".into())
             .spawn(move || handle(standard, state));
