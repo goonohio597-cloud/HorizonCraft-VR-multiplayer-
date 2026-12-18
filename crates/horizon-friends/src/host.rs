@@ -237,8 +237,29 @@ impl Host {
     /// Start sharing in the background: the code arrives as an event once
     /// the host knows its addresses (a few seconds).
     pub fn start(config: HostConfig) -> io::Result<Self> {
+        // RelayOnly is the production friend path on Quest: never expose a
+        // peer-reachable TCP listener and never publish a direct endpoint.
+        // Require WSS so game traffic is protected in transit to the relay;
+        // the per-invite session encryption remains end-to-end as well.
+        if config.path == PathMode::RelayOnly {
+            let relay = config.relay.as_deref().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "relay-only sharing requires a relay URL")
+            })?;
+            if !relay.starts_with("wss://") {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "relay-only sharing requires a secure wss:// relay URL",
+                ));
+            }
+        }
         let (tx, events) = channel();
-        let (listeners, port) = direct::listen(config.port).or_else(|_| direct::listen(0))?;
+        let (listeners, port) = if config.path == PathMode::RelayOnly {
+            // There is no inbound/direct path in relay-only mode. In
+            // particular, do not bind the old public game port on Quest.
+            (Vec::new(), 0)
+        } else {
+            direct::listen(config.port).or_else(|_| direct::listen(0))?
+        };
         let shared = Arc::new(Shared {
             config,
             stop: AtomicBool::new(false),
@@ -257,12 +278,14 @@ impl Host {
             reach: Mutex::new(None),
         });
         let mut threads = Vec::new();
-        let s = shared.clone();
-        threads.push(
-            std::thread::Builder::new()
-                .name("horizon-friends-listen".into())
-                .spawn(move || route_inbound(listeners, s))?,
-        );
+        if !listeners.is_empty() {
+            let s = shared.clone();
+            threads.push(
+                std::thread::Builder::new()
+                    .name("horizon-friends-listen".into())
+                    .spawn(move || route_inbound(listeners, s))?,
+            );
+        }
         let s = shared.clone();
         threads.push(
             std::thread::Builder::new()
@@ -552,7 +575,8 @@ fn run_relay(shared: Arc<Shared>, relay: String) {
 
 fn register(shared: &Arc<Shared>, relay_url: &str) -> io::Result<()> {
     let config = &shared.config;
-    let port = Some(shared.state.lock().unwrap().port);
+    let port = (config.path != PathMode::RelayOnly)
+        .then_some(shared.state.lock().unwrap().port);
     // The control connection uses any port: the direct port stays free for
     // the attach connections, whose observed address is the one that counts.
     let (mut control, relay) = connect_relay(relay_url, None)?;
