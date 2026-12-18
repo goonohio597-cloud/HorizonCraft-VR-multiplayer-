@@ -203,6 +203,12 @@ impl Shared {
     }
     /// Rebuild the code from the invite and the relay's short code.
     fn publish(&self, short: Option<Code>) {
+        // A relay-only invite without its live relay nameplate is unusable:
+        // it contains no peer endpoints. Never publish that temporary code
+        // while the WSS relay is reconnecting.
+        if self.config.path == PathMode::RelayOnly && short.is_none() {
+            return;
+        }
         let text = {
             let mut invite = self.invite.lock().unwrap();
             let Some(inv) = invite.as_mut() else { return };
@@ -742,6 +748,45 @@ mod tests {
         let (_, retire) = g.wrong();
         g.release();
         retire
+    }
+
+    #[test]
+    fn relay_only_requires_a_secure_websocket_relay() {
+        let config = HostConfig {
+            lan: SocketAddr::from(([127, 0, 0, 1], 25565)),
+            protocol: 1,
+            game: "test".to_owned(),
+            relay: Some("tcp://relay.example:443".to_owned()),
+            path: PathMode::RelayOnly,
+            port: DEFAULT_PORT,
+            reach: reach::Options {
+                map_port: false,
+                stun: Vec::new(),
+                loopback: false,
+            },
+        };
+        let error = Host::start(config).err().expect("insecure relay must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains("wss://"));
+    }
+
+    #[test]
+    fn relay_only_requires_a_configured_relay() {
+        let config = HostConfig {
+            lan: SocketAddr::from(([127, 0, 0, 1], 25565)),
+            protocol: 1,
+            game: "test".to_owned(),
+            relay: None,
+            path: PathMode::RelayOnly,
+            port: DEFAULT_PORT,
+            reach: reach::Options {
+                map_port: false,
+                stun: Vec::new(),
+                loopback: false,
+            },
+        };
+        let error = Host::start(config).err().expect("missing relay must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     }
 
     #[test]
