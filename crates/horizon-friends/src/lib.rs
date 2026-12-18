@@ -267,6 +267,12 @@ impl EosP2pStream {
         Self { endpoint, pending: Vec::new(), offset: 0, closed: false }
     }
 
+    /// A write-only clone for the outbound half of a split byte stream.
+    /// Only one clone may call receive; clones share the same EOS peer.
+    pub fn writer_clone(&self) -> Self {
+        Self { endpoint: self.endpoint.clone(), pending: Vec::new(), offset: 0, closed: false }
+    }
+
     pub fn shutdown(&mut self) {
         if !self.closed {
             self.closed = true;
