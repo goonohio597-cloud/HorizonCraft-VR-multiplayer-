@@ -6,7 +6,7 @@ name: Build Horizon Quest APK
 
 on:
   push:
-    branches: [vr]
+    branches: [vr, eos-multiplayer-implementation]
     paths:
       - ".github/workflows/android-apk.yml"
       - "crates/**"
