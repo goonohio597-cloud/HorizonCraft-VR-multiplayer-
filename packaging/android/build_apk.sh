@@ -26,14 +26,28 @@ if [ -n "${EOS_SDK_LIB:-}" ]; then
 fi
 # HorizonActivity (the soft keyboard bridge) -> classes.dex.
 rm -rf "$OUT/java" && mkdir -p "$OUT/java/classes" "$OUT/java/src/com/goonohio/horizoncraftvr"
+# Epic Android AAR supplies the Java-side EOSSDK.init(Activity) bridge.
+# The workflow passes the AAR from the pinned EOS SDK archive.
+EOS_CLASSES=""
+if [ -n "${EOS_ANDROID_AAR:-}" ]; then
+  mkdir -p "$OUT/java/eos"
+  unzip -p "$EOS_ANDROID_AAR" classes.jar > "$OUT/java/eos/classes.jar"
+  test -s "$OUT/java/eos/classes.jar"
+  EOS_CLASSES="$OUT/java/eos/classes.jar"
+fi
 # Test builds (HORIZON_LOG_URL set): the launcher's updater asks the PC's dev server
 # (version.json beside the log URL) instead of GitHub. Release builds: empty.
 DEV_SERVER="${HORIZON_LOG_URL:+${HORIZON_LOG_URL%/log}}"
 printf 'package com.goonohio.horizoncraftvr;\nfinal class DevServer {\n    static final String URL = "%s";\n    private DevServer() {}\n}\n' \
   "${DEV_SERVER:-}" > "$OUT/java/src/com/goonohio/horizoncraftvr/DevServer.java"
-"${JAVAC:-javac}" --release 8 -nowarn -classpath "$PLATFORM" -d "$OUT/java/classes" \
+JAVA_CP="$PLATFORM"
+if [ -n "$EOS_CLASSES" ]; then JAVA_CP="$JAVA_CP:$EOS_CLASSES"; fi
+"${JAVAC:-javac}" --release 8 -nowarn -classpath "$JAVA_CP" -d "$OUT/java/classes" \
   $(find packaging/android/java "$OUT/java/src" -name '*.java')
-"$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$OUT/java" $(find "$OUT/java/classes" -name '*.class')
+DEX_INPUTS=()
+while IFS= read -r class; do DEX_INPUTS+=("$class"); done < <(find "$OUT/java/classes" -name '*.class')
+if [ -n "$EOS_CLASSES" ]; then DEX_INPUTS+=("$EOS_CLASSES"); fi
+"$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$OUT/java" "${DEX_INPUTS[@]}"
 rm -rf "$OUT/res" && mkdir -p "$OUT/res"
 "$BT/aapt2" compile --dir packaging/android/res -o "$OUT/res/res.zip"
 # Test builds: plain HTTP to the PC's dev server from Java too (the updater).
