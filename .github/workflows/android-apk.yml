@@ -88,6 +88,18 @@ jobs:
             -print | head -n 100
           echo "Top-level SDK directories:"
           find "$RUNNER_TEMP/eos-sdk-android" -mindepth 1 -maxdepth 3 -type d -print | head -n 100
+          # Package the Android ARM64 runtime into the APK. Select the static-stdc++
+          # variant so EOS does not depend on an extra C++ runtime being present.
+          EOS_SDK_LIB="$(find "$RUNNER_TEMP/eos-sdk-android" -type f \
+            -path '*/static-stdc++/libs/arm64-v8a/libEOSSDK.so' -print -quit)"
+          EOS_P2P_HEADER="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos_p2p.h' -print -quit)"
+          EOS_PLATFORM_HEADER="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos_platform.h' -print -quit)"
+          test -n "$EOS_SDK_LIB" && test -s "$EOS_SDK_LIB"
+          test -n "$EOS_P2P_HEADER" && test -s "$EOS_P2P_HEADER"
+          test -n "$EOS_PLATFORM_HEADER" && test -s "$EOS_PLATFORM_HEADER"
+          echo "EOS_SDK_LIB=$EOS_SDK_LIB" >> "$GITHUB_ENV"
+          echo "EOS_P2P_HEADER=$EOS_P2P_HEADER" >> "$GITHUB_ENV"
+          echo "EOS_PLATFORM_HEADER=$EOS_PLATFORM_HEADER" >> "$GITHUB_ENV"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
