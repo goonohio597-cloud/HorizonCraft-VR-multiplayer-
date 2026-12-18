@@ -97,9 +97,12 @@ jobs:
           test -n "$EOS_SDK_LIB" && test -s "$EOS_SDK_LIB"
           test -n "$EOS_P2P_HEADER" && test -s "$EOS_P2P_HEADER"
           test -n "$EOS_PLATFORM_HEADER" && test -s "$EOS_PLATFORM_HEADER"
+          EOS_ANDROID_AAR="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos-sdk.aar' -print -quit)"
+          test -n "$EOS_ANDROID_AAR" && test -s "$EOS_ANDROID_AAR"
           echo "EOS_SDK_LIB=$EOS_SDK_LIB" >> "$GITHUB_ENV"
           echo "EOS_P2P_HEADER=$EOS_P2P_HEADER" >> "$GITHUB_ENV"
           echo "EOS_PLATFORM_HEADER=$EOS_PLATFORM_HEADER" >> "$GITHUB_ENV"
+          echo "EOS_ANDROID_AAR=$EOS_ANDROID_AAR" >> "$GITHUB_ENV"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
