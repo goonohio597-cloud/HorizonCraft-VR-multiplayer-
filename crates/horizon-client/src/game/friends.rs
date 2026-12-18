@@ -64,20 +64,23 @@ impl Presence {
         if code.len() != 10 || !code.bytes().all(|b| b.is_ascii_hexdigit()) || code == self.id {
             return Err("enter a valid 10-character friend code".into());
         }
+        // Do not report a successful add unless the signaling service has
+        // accepted the friend relationship; otherwise /friends join could
+        // fail later while the local UI claims the friend was saved.
+        presence_post(&self.base, &self.id, &self.token, "friend/add", serde_json::json!({"friend_id":code}))?;
         let dir = std::env::current_dir().map_err(|e| e.to_string())?;
         let mut ids = Self::saved_ids(&dir);
         if !ids.contains(&code) { ids.push(code.clone()); }
         Self::save_ids(&dir, &ids);
-        let _ = presence_post(&self.base, &self.id, &self.token, "friend/add", serde_json::json!({"friend_id":code}));
         Ok(())
     }
     pub(super) fn remove_friend(&self, code: &str) -> std::result::Result<(), String> {
         let code = code.trim().to_ascii_uppercase();
+        presence_post(&self.base, &self.id, &self.token, "friend/remove", serde_json::json!({"friend_id":code}))?;
         let dir = std::env::current_dir().map_err(|e| e.to_string())?;
         let mut ids = Self::saved_ids(&dir);
         ids.retain(|id| id != &code);
         Self::save_ids(&dir, &ids);
-        let _ = presence_post(&self.base, &self.id, &self.token, "friend/remove", serde_json::json!({"friend_id":code}));
         Ok(())
     }
     pub(super) fn friend_statuses(&self) -> std::result::Result<Vec<(String, bool, bool)>, String> {
@@ -232,12 +235,16 @@ pub(super) struct Sharing {
 }
 
 pub const HELP: &[&str] = &[
-    "friends host                   share the open world behind an invite code",
-    "friends id                     show your online friend ID",
-    "friends invite PLAYER_ID       invite an online friend to your world",
-    "friends accept                 get the address for the next incoming invite",
+    "friends host                   share the open world through the secure relay",
+    "friends id                     show your persistent 10-character friend code",
+    "friends add FRIEND_CODE        save a friend",
+    "friends remove FRIEND_CODE     remove a saved friend",
+    "friends list                   show saved friends and online/hosting status",
+    "friends join FRIEND_CODE       join a saved friend's hosted world",
+    "friends invite FRIEND_CODE     invite an online friend to your world",
+    "friends accept                 accept the next incoming friend invite",
     "friends stop                   stop sharing",
-    "friends status                 the code, how friends reach this host, the guests",
+    "friends status                 the code, relay state and connected guests",
 ];
 
 /// `HORIZON_STUN_SERVERS`, else `friendsStun` in horizon.txt, else the defaults.
