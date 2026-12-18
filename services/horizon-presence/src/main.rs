@@ -22,12 +22,14 @@ const MAX_QUEUE: usize = 16;
 struct Invite {
     from: String,
     join_code: String,
+    eos_puid: Option<String>,
     created: Instant,
 }
 struct Player {
     token: String,
     seen: Instant,
     join_code: Option<String>,
+    eos_puid: Option<String>,
     inbox: VecDeque<Invite>,
     friends: Vec<String>,
 }
@@ -133,7 +135,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 let token = match random_hex(32) { Ok(v) => v, Err(e) => { response(&mut stream,"500 Internal Server Error",json!({"error":e})); return; } };
                 (id, token)
             };
-            s.players.insert(id.clone(), Player { token: token.clone(), seen: Instant::now(), join_code: None, inbox: VecDeque::new(), friends: Vec::new() });
+            s.players.insert(id.clone(), Player { token: token.clone(), seen: Instant::now(), join_code: None, eos_puid: None, inbox: VecDeque::new(), friends: Vec::new() });
             response(&mut stream, "200 OK", json!({"player_id":id,"token":token}));
         }
         ("POST", "/v1/friend/add") | ("POST", "/v1/friend/remove") | ("POST", "/v1/friends") | ("POST", "/v1/friends/sync") | ("POST", "/v1/join") => {
@@ -169,7 +171,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 let ids = s.players.get(&id).unwrap().friends.clone();
                 let entries: Vec<Value> = ids.iter().map(|friend_id| {
                     let online = s.players.get(friend_id).filter(|p| p.seen.elapsed() < ONLINE_FOR);
-                    json!({"friend_id":friend_id,"online":online.is_some(),"hosting":online.is_some_and(|p| p.join_code.is_some())})
+                    json!({"friend_id":friend_id,"online":online.is_some(),"hosting":online.is_some_and(|p| p.eos_puid.is_some() || p.join_code.is_some())})
                 }).collect();
                 response(&mut stream, "200 OK", json!({"friends":entries}));
             } else {
@@ -177,10 +179,13 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 if !is_friend {
                     response(&mut stream, "403 Forbidden", json!({"error":"add this player as a friend first"})); return;
                 }
-                let Some(join_code) = s.players.get(&target).filter(|p| p.seen.elapsed() < ONLINE_FOR).and_then(|p| p.join_code.clone()) else {
+                let Some(host) = s.players.get(&target).filter(|p| p.seen.elapsed() < ONLINE_FOR) else {
                     response(&mut stream, "409 Conflict", json!({"error":"friend is offline or not sharing a world"})); return;
                 };
-                response(&mut stream, "200 OK", json!({"join_code":join_code}));
+                if host.eos_puid.is_none() && host.join_code.is_none() {
+                    response(&mut stream, "409 Conflict", json!({"error":"friend is offline or not sharing a world"})); return;
+                }
+                response(&mut stream, "200 OK", json!({"eos_puid":host.eos_puid,"join_code":host.join_code}));
             }
         }
         ("POST", "/v1/heartbeat") | ("POST", "/v1/poll") | ("POST", "/v1/invite") => {
@@ -193,22 +198,27 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
             if let Some(player) = s.players.get_mut(&id) { player.seen = Instant::now(); }
             if path == "/v1/heartbeat" {
                 let code = body["join_code"].as_str().filter(|v| !v.is_empty() && v.len() <= 2048);
+                let eos_puid = body["eos_puid"].as_str().filter(|v| !v.is_empty() && v.len() <= 128 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
                 if let Some(player) = s.players.get_mut(&id) {
                     player.join_code = code.map(str::to_owned);
+                    player.eos_puid = eos_puid.map(str::to_owned);
                 }
                 response(&mut stream, "200 OK", json!({"ok":true,"online":true}));
             } else if path == "/v1/poll" {
                 let now = Instant::now();
                 let inbox: Vec<Value> = if let Some(player) = s.players.get_mut(&id) {
                     player.inbox.retain(|i| now.duration_since(i.created) < Duration::from_secs(60));
-                    player.inbox.drain(..).map(|i| json!({"from":i.from,"join_code":i.join_code})).collect()
+                    player.inbox.drain(..).map(|i| json!({"from":i.from,"join_code":i.join_code,"eos_puid":i.eos_puid})).collect()
                 } else { Vec::new() };
                 response(&mut stream, "200 OK", json!({"invites":inbox}));
             } else {
                 let target = body["target_id"].as_str().unwrap_or("").to_ascii_uppercase();
-                let Some(join_code) = s.players.get(&id).and_then(|p| p.join_code.clone()) else {
+                let Some(host) = s.players.get(&id) else { response(&mut stream, "401 Unauthorized", json!({"error":"invalid player credentials"})); return; };
+                let join_code = host.join_code.clone();
+                let eos_puid = host.eos_puid.clone();
+                if join_code.is_none() && eos_puid.is_none() {
                     response(&mut stream, "409 Conflict", json!({"error":"start sharing your world before inviting"})); return;
-                };
+                }
                 if target == id {
                     response(&mut stream, "400 Bad Request", json!({"error":"cannot invite yourself"})); return;
                 }
@@ -218,7 +228,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<State>>) {
                 if recipient.inbox.len() >= MAX_QUEUE {
                     response(&mut stream, "429 Too Many Requests", json!({"error":"invite inbox full"})); return;
                 }
-                recipient.inbox.push_back(Invite { from: id, join_code, created: Instant::now() });
+                recipient.inbox.push_back(Invite { from: id, join_code: join_code.unwrap_or_default(), eos_puid, created: Instant::now() });
                 response(&mut stream, "200 OK", json!({"ok":true}));
             }
 
