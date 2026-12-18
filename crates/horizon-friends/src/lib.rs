@@ -233,3 +233,98 @@ mod tests {
         );
     }
 }
+
+
+/// An EOS P2P datagram endpoint. Implementations must use reliable-ordered
+/// delivery and must reject peers until the invite authorization handshake
+/// has completed. The endpoint owns the EOS worker-thread queue; callers of
+/// this trait must never call EOS SDK functions from a game/network thread.
+pub trait EosP2pEndpoint: Send + Sync + 'static {
+    /// Send one datagram to the authenticated remote Product User ID.
+    fn send_reliable_ordered(&self, payload: &[u8]) -> io::Result<()>;
+    /// Receive the next datagram. None means the peer has closed.
+    fn receive(&self) -> io::Result<Option<Vec<u8>>>;
+    /// Close the peer connection and wake any blocked receive.
+    fn close(&self);
+}
+
+/// Byte-stream adapter over EOS P2P reliable-ordered datagrams. Minecraft's
+/// protocol consumes a stream, while EOS P2P preserves datagram boundaries;
+/// this adapter splits writes at the EOS packet limit and coalesces reads.
+/// It deliberately contains no TCP socket, relay URL, or direct-IP fallback.
+pub struct EosP2pStream {
+    endpoint: std::sync::Arc<dyn EosP2pEndpoint>,
+    pending: Vec<u8>,
+    offset: usize,
+    closed: bool,
+}
+
+impl EosP2pStream {
+    /// EOS P2P's maximum user payload is 1170 bytes.
+    pub const MAX_PACKET: usize = 1170;
+
+    pub fn new(endpoint: std::sync::Arc<dyn EosP2pEndpoint>) -> Self {
+        Self { endpoint, pending: Vec::new(), offset: 0, closed: false }
+    }
+
+    pub fn shutdown(&mut self) {
+        if !self.closed {
+            self.closed = true;
+            self.endpoint.close();
+        }
+    }
+}
+
+impl io::Read for EosP2pStream {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() { return Ok(0); }
+        loop {
+            if self.offset < self.pending.len() {
+                let count = out.len().min(self.pending.len() - self.offset);
+                out[..count].copy_from_slice(&self.pending[self.offset..self.offset + count]);
+                self.offset += count;
+                if self.offset == self.pending.len() {
+                    self.pending.clear();
+                    self.offset = 0;
+                }
+                return Ok(count);
+            }
+            if self.closed { return Ok(0); }
+            match self.endpoint.receive()? {
+                Some(packet) if packet.len() <= Self::MAX_PACKET => {
+                    if packet.is_empty() { continue; }
+                    self.pending = packet;
+                    self.offset = 0;
+                }
+                Some(_) => return Err(io::Error::new(
+                    io::ErrorKind::InvalidData, "EOS P2P packet exceeded 1170-byte limit"
+                )),
+                None => {
+                    self.closed = true;
+                    return Ok(0);
+                }
+            }
+        }
+    }
+}
+
+impl io::Write for EosP2pStream {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.closed {
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "EOS P2P peer is closed"));
+        }
+        if data.is_empty() { return Ok(0); }
+        let mut written = 0;
+        for chunk in data.chunks(Self::MAX_PACKET) {
+            self.endpoint.send_reliable_ordered(chunk)?;
+            written += chunk.len();
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+impl Drop for EosP2pStream {
+    fn drop(&mut self) { self.shutdown(); }
+}
