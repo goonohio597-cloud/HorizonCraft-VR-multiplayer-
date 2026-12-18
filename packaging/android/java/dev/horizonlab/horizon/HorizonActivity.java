@@ -12,7 +12,6 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
-import com.epicgames.mobile.eossdk.EOSSDK;
 
 /**
  * NativeActivity plus a text bridge: an invisible view takes the soft
@@ -22,19 +21,7 @@ import com.epicgames.mobile.eossdk.EOSSDK;
  * mouse plays. The window draws under the display cutout.
  */
 public class HorizonActivity extends NativeActivity {
-    // EOS is loaded before Horizon so a future JNI bridge can safely resolve
-    // the SDK's native entry points. Local developer APKs without the SDK still
-    // launch normally; the CI Quest APK is required to package libEOSSDK.so.
-    static final boolean EOS_SDK_LOADED;
     static {
-        boolean eosLoaded = false;
-        try {
-            System.loadLibrary("EOSSDK");
-            eosLoaded = true;
-        } catch (UnsatisfiedLinkError e) {
-            android.util.Log.w("Horizon", "EOS SDK is not packaged; EOS multiplayer is unavailable", e);
-        }
-        EOS_SDK_LOADED = eosLoaded;
         System.loadLibrary("horizon");
     }
 
@@ -52,11 +39,6 @@ public class HorizonActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (EOS_SDK_LOADED) {
-            // Epic requires the current Android Activity to be registered on the UI thread
-            // before native EOS_Initialize is called. Repeat on recreated activities.
-            EOSSDK.init(this);
-        }
         applyCutout(this);
         sink = new TextSink(this);
         addContentView(sink, new ViewGroup.LayoutParams(1, 1));
