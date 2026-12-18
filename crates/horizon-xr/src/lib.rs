@@ -1265,8 +1265,16 @@ pub fn begin_frame() -> Option<FrameViews> {
         }
         s.triggers_held[i] = held;
     }
-    if s.pointers[s.active_hand].is_none() && s.pointers[1 - s.active_hand].is_some() {
-        s.active_hand = 1 - s.active_hand;
+    // Do not transfer pointer ownership to a hand whose trigger is already held.
+    // Otherwise, when the active hand moves off the panel, the other hand can become
+    // active while still squeezing its trigger and generate an unintended mouse-down
+    // over an inventory slot. Ownership changes to that hand on its next trigger press.
+    let other = 1 - s.active_hand;
+    if s.pointers[s.active_hand].is_none()
+        && s.pointers[other].is_some()
+        && !s.pad.triggers[other].gt(&0.5)
+    {
+        s.active_hand = other;
     }
     s.last_lean = lean;
     // The right controller's tip over the wrist's hotbar: the slot under it (anywhere
