@@ -21,7 +21,19 @@ import android.view.inputmethod.InputMethodManager;
  * mouse plays. The window draws under the display cutout.
  */
 public class HorizonActivity extends NativeActivity {
+    // EOS is loaded before Horizon so a future JNI bridge can safely resolve
+    // the SDK's native entry points. Local developer APKs without the SDK still
+    // launch normally; the CI Quest APK is required to package libEOSSDK.so.
+    static final boolean EOS_SDK_LOADED;
     static {
+        boolean eosLoaded = false;
+        try {
+            System.loadLibrary("EOSSDK");
+            eosLoaded = true;
+        } catch (UnsatisfiedLinkError e) {
+            android.util.Log.w("Horizon", "EOS SDK is not packaged; EOS multiplayer is unavailable", e);
+        }
+        EOS_SDK_LOADED = eosLoaded;
         System.loadLibrary("horizon");
     }
 
