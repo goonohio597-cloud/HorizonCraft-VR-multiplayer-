@@ -542,9 +542,72 @@ impl Game<'_> {
                 );
                 self.system_message(Text::literal(text));
             }
+            Some("add") => {
+                let Some(code) = words.next() else {
+                    self.system_message(Text::literal("Usage: /friends add FRIEND_CODE"));
+                    return true;
+                };
+                let result = self.presence.as_ref()
+                    .ok_or_else(|| "Friend IDs are not configured.".to_owned())
+                    .and_then(|p| p.add_friend(code));
+                self.system_message(Text::literal(match result {
+                    Ok(()) => format!("Saved friend {code}."),
+                    Err(e) => format!("Couldn't add friend: {e}"),
+                }));
+            }
+            Some("remove") => {
+                let Some(code) = words.next() else {
+                    self.system_message(Text::literal("Usage: /friends remove FRIEND_CODE"));
+                    return true;
+                };
+                let result = self.presence.as_ref()
+                    .ok_or_else(|| "Friend IDs are not configured.".to_owned())
+                    .and_then(|p| p.remove_friend(code));
+                self.system_message(Text::literal(match result {
+                    Ok(()) => format!("Removed friend {code}."),
+                    Err(e) => format!("Couldn't remove friend: {e}"),
+                }));
+            }
+            Some("list") => {
+                let result = self.presence.as_ref()
+                    .ok_or_else(|| "Friend IDs are not configured.".to_owned())
+                    .and_then(|p| p.friend_statuses());
+                match result {
+                    Ok(friends) if friends.is_empty() => self.system_message(Text::literal("Your friends list is empty. Add someone with /friends add FRIEND_CODE.")),
+                    Ok(friends) => {
+                        for (id, online, hosting) in friends {
+                            self.system_message(Text::literal(format!(
+                                "{id} — {}{}",
+                                if online { "online" } else { "offline" },
+                                if hosting { ", hosting a world" } else { "" }
+                            )));
+                        }
+                    }
+                    Err(e) => self.system_message(Text::literal(format!("Couldn't load friends: {e}"))),
+                }
+            }
+            Some("join") => {
+                let Some(code) = words.next() else {
+                    self.system_message(Text::literal("Usage: /friends join FRIEND_CODE"));
+                    return true;
+                };
+                let result = self.presence.as_ref()
+                    .ok_or_else(|| "Friend IDs are not configured.".to_owned())
+                    .and_then(|p| p.join_friend(code));
+                match result {
+                    Ok(invite) => {
+                        let name = self.options.player_name();
+                        let address = format!("{}{}", horizon_friends::ADDRESS_PREFIX, invite);
+                        if let Err(e) = self.connect_server(&address, &name) {
+                            self.system_message(Text::literal(format!("Couldn't join {code}'s world: {e}")));
+                        }
+                    }
+                    Err(e) => self.system_message(Text::literal(format!("Couldn't join {code}: {e}"))),
+                }
+            }
             Some("invite") => {
                 let Some(target) = words.next() else {
-                    self.system_message(Text::literal("Usage: /friends invite PLAYER_ID"));
+                    self.system_message(Text::literal("Usage: /friends invite FRIEND_CODE"));
                     return true;
                 };
                 let result = self.presence.as_ref().ok_or_else(|| "Friend IDs are not configured.".to_owned())
@@ -566,7 +629,7 @@ impl Game<'_> {
                     self.system_message(Text::literal("There are no pending friend invites."));
                 }
             }
-            _ => self.system_message(Text::literal("Use /friends id, /friends invite PLAYER_ID, or /friends accept.")),
+            _ => self.system_message(Text::literal("Use /friends id, add FRIEND_CODE, remove FRIEND_CODE, list, join FRIEND_CODE, invite FRIEND_CODE, or accept.")),
         }
         true
     }
