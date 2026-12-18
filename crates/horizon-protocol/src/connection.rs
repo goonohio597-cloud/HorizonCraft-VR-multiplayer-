@@ -73,7 +73,8 @@ impl Pipe {
         };
         (end(a.clone(), b.clone()), end(b, a))
     }
-    fn try_clone(&self) -> Self {
+    /// Another handle to the same pipe end, for independent read/write workers.
+    pub fn try_clone(&self) -> Self {
         Self {
             end: self.end.clone(),
             timeout: Mutex::new(*self.timeout.lock().unwrap()),
