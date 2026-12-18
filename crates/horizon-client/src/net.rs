@@ -22,6 +22,7 @@ use horizon_protocol::{
 use horizon_world::nbt::{JavaString, Tag};
 use std::{
     collections::HashMap,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -188,6 +189,19 @@ impl Session {
             resources,
             false,
         )
+    }
+    /// Join through an already authenticated EOS P2P peer. The EOS endpoint
+    /// must be configured for ForceRelays and reliable-ordered delivery; this
+    /// path never creates a TCP socket or consults the legacy relay service.
+    pub fn connect_eos(
+        endpoint: Arc<dyn horizon_friends::EosP2pEndpoint>,
+        name: &str,
+        info: cfg::ClientInformation,
+        lang: Arc<Language>,
+        resources: PathBuf,
+    ) -> Self {
+        let pipe = eos_p2p_pipe(endpoint);
+        Self::start("friend:eos", name, None, info, lang, Some(pipe), None, resources, false)
     }
     fn start(
         address: &str,
@@ -2350,4 +2364,35 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+}
+
+
+/// Bridge the EOS datagram transport to Minecraft's existing in-memory
+/// Connection::local pipe. EOS P2P is the only peer transport: the two
+/// workers copy bytes between the Pipe and reliable-ordered EOS packets.
+pub fn eos_p2p_pipe(
+    endpoint: Arc<dyn horizon_friends::EosP2pEndpoint>,
+) -> horizon_protocol::connection::Pipe {
+    let (game, transport) = horizon_protocol::connection::Pipe::pair();
+    let (outbound, _unused) = horizon_protocol::connection::Pipe::pair();
+    let reader = horizon_friends::EosP2pStream::new(endpoint);
+    let mut writer = reader.writer_clone();
+    let mut inbound = transport;
+    let mut outbound = outbound;
+    std::thread::Builder::new()
+        .name("horizon-eos-p2p-in".into())
+        .spawn(move || {
+            let mut reader = reader;
+            let _ = std::io::copy(&mut reader, &mut inbound);
+            inbound.shutdown();
+        })
+        .expect("spawn EOS P2P inbound bridge");
+    std::thread::Builder::new()
+        .name("horizon-eos-p2p-out".into())
+        .spawn(move || {
+            let _ = std::io::copy(&mut outbound, &mut writer);
+            writer.shutdown();
+        })
+        .expect("spawn EOS P2P outbound bridge");
+    game
 }
