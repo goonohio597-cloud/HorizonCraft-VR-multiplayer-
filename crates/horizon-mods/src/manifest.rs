@@ -40,6 +40,10 @@ pub struct Manifest {
     pub description: String,
     #[serde(default)]
     pub authors: Vec<String>,
+    /// The mod author's license identifier or SPDX expression. Informational only;
+    /// it must not prevent a mod from loading when present in its manifest.
+    #[serde(default)]
+    pub license: String,
     /// The API line the mod was built for: `0.1`, or `0.2` for content.
     pub api: String,
     #[serde(default)]
@@ -453,6 +457,7 @@ mod tests {
 id = "coords_hud"
 name = "Coordinates HUD"
 version = "0.1.0"
+license = "MIT"
 api = "0.1"
 capabilities = ["game-read", "hud"]
 "#;
