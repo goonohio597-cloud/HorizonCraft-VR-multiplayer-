@@ -165,7 +165,7 @@ fn layout(
             &mut lines,
             &tr(
                 "horizon.friends.share_intro",
-                "Share this world behind an invite code: it opens to LAN, and friends on the internet join with the code. No server of ours is involved.",
+                "Share this world behind an invite code. Friend sessions use the secure Horizon relay, so friends do not connect to your public IP address.",
             ),
             WHITE,
             &mut y,
