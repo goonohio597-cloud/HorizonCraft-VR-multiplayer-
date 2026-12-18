@@ -71,39 +71,6 @@ jobs:
           done
           test -d "$SDK_ROOT/ndk/27.2.12479018"
 
-      - name: Download and inspect the Android EOS SDK
-        env:
-          # Public, download-enabled Dropbox file link for the pinned Android SDK archive.
-          EOS_SDK_DOWNLOAD_URL: "https://www.dropbox.com/scl/fi/g8axs4famgr7ktd2jyhse/EOS-SDK-Android-61511980-Release-v1.20.1.3.zip?rlkey=1xjxhnpo0hdy03bicxpfl06ge&dl=1"
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
-            "$EOS_SDK_DOWNLOAD_URL" --output "$RUNNER_TEMP/eos-sdk-android.zip"
-          unzip -tq "$RUNNER_TEMP/eos-sdk-android.zip"
-          mkdir -p "$RUNNER_TEMP/eos-sdk-android"
-          unzip -q "$RUNNER_TEMP/eos-sdk-android.zip" -d "$RUNNER_TEMP/eos-sdk-android"
-          echo "EOS SDK archive extracted. Android headers and native libraries found:"
-          find "$RUNNER_TEMP/eos-sdk-android" -type f \
-            \( -iname 'eos_sdk.h' -o -iname 'eos_p2p.h' -o -iname 'libEOSSDK.so' -o -iname 'libEOSSDK.a' -o -iname '*EOSSDK*.so' \) \
-            -print | head -n 100
-          echo "Top-level SDK directories:"
-          find "$RUNNER_TEMP/eos-sdk-android" -mindepth 1 -maxdepth 3 -type d -print | head -n 100
-          # Package the Android ARM64 runtime into the APK. Select the static-stdc++
-          # variant so EOS does not depend on an extra C++ runtime being present.
-          EOS_SDK_LIB="$(find "$RUNNER_TEMP/eos-sdk-android" -type f \
-            -path '*/static-stdc++/libs/arm64-v8a/libEOSSDK.so' -print -quit)"
-          EOS_P2P_HEADER="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos_p2p.h' -print -quit)"
-          EOS_PLATFORM_HEADER="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos_platform.h' -print -quit)"
-          test -n "$EOS_SDK_LIB" && test -s "$EOS_SDK_LIB"
-          test -n "$EOS_P2P_HEADER" && test -s "$EOS_P2P_HEADER"
-          test -n "$EOS_PLATFORM_HEADER" && test -s "$EOS_PLATFORM_HEADER"
-          EOS_ANDROID_AAR="$(find "$RUNNER_TEMP/eos-sdk-android" -type f -name 'eos-sdk.aar' -print -quit)"
-          test -n "$EOS_ANDROID_AAR" && test -s "$EOS_ANDROID_AAR"
-          echo "EOS_SDK_LIB=$EOS_SDK_LIB" >> "$GITHUB_ENV"
-          echo "EOS_P2P_HEADER=$EOS_P2P_HEADER" >> "$GITHUB_ENV"
-          echo "EOS_PLATFORM_HEADER=$EOS_PLATFORM_HEADER" >> "$GITHUB_ENV"
-          echo "EOS_ANDROID_AAR=$EOS_ANDROID_AAR" >> "$GITHUB_ENV"
-
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -230,8 +197,6 @@ jobs:
         run: |
           test -s target/android/horizon.apk
           unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libopenxr_loader.so'
-          unzip -l target/android/horizon.apk | grep -q 'lib/arm64-v8a/libEOSSDK.so'
-          unzip -p target/android/horizon.apk classes.dex | strings | grep -q 'com/epicgames/mobile/eossdk/EOSSDK'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/bin/java'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-jre/lib/libc++_shared.so'
           unzip -l target/android/horizon.apk | grep -q 'assets/horizon-prepare/exporters/manifest.json'
