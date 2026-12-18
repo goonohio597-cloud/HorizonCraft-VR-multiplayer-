@@ -18,6 +18,12 @@ mkdir -p "$OUT/stage/lib/arm64-v8a"
 if [ -n "${OPENXR_LOADER:-}" ]; then
   cp "$OPENXR_LOADER" "$OUT/stage/lib/arm64-v8a/libopenxr_loader.so"
 fi
+# Epic Online Services Android runtime (ARM64). The workflow resolves this from
+# the pinned Android SDK archive; local builds may set EOS_SDK_LIB explicitly.
+if [ -n "${EOS_SDK_LIB:-}" ]; then
+  test -s "$EOS_SDK_LIB"
+  cp "$EOS_SDK_LIB" "$OUT/stage/lib/arm64-v8a/libEOSSDK.so"
+fi
 # HorizonActivity (the soft keyboard bridge) -> classes.dex.
 rm -rf "$OUT/java" && mkdir -p "$OUT/java/classes" "$OUT/java/src/com/goonohio/horizoncraftvr"
 # Test builds (HORIZON_LOG_URL set): the launcher's updater asks the PC's dev server
@@ -45,7 +51,7 @@ with zipfile.ZipFile(f"{out}/unaligned.apk", "a", zipfile.ZIP_DEFLATED) as z:
     z.write(f"{out}/java/classes.dex", "classes.dex")
     z.write(f"{out}/stage/lib/arm64-v8a/libhorizon.so", "lib/arm64-v8a/libhorizon.so")
     import os
-    for extra in ("libopenxr_loader.so",):
+    for extra in ("libopenxr_loader.so", "libEOSSDK.so"):
         path = f"{out}/stage/lib/arm64-v8a/{extra}"
         if os.path.exists(path):
             z.write(path, f"lib/arm64-v8a/{extra}")
