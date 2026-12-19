@@ -229,7 +229,7 @@ fn version_json(agent: &ureq::Agent, lock: &Value) -> Result<(Value, Vec<u8>), S
     Ok((serde_json::from_slice(&data).map_err(|e| e.to_string())?, data))
 }
 
-fn run(home: &Path, derived: &str) -> Result<(), String> {
+fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
     let lock: Value = serde_json::from_str(LOCK).map_err(|e| e.to_string())?;
     let resources = std::env::var_os("HORIZON_RESOURCES")
         .map(PathBuf::from)
@@ -360,7 +360,7 @@ fn run(home: &Path, derived: &str) -> Result<(), String> {
         if url.is_empty() {
             // Horizon VR ships a Java runtime: the headset makes the pack itself.
             if apk_path().is_some_and(|apk| has_asset(&apk, JRE_ASSETS)) {
-                derive_on_device(home, &work, &agent, &lock, &version, &version_bytes, &jar)?
+                derive_on_device(home, internal, &work, &agent, &lock, &version, &version_bytes, &jar)?
             } else {
                 return Err("No derived pack: put horizon-derived.zip in the app folder".into());
             }
@@ -511,6 +511,7 @@ fn unpack_assets(apk: &Path, prefix: &str, target: &Path) -> Result<(), String> 
 /// `make_derived_pack.sh` would, for the step that unpacks it. Returns the zip.
 fn derive_on_device(
     home: &Path,
+    internal: &Path,
     work: &Path,
     agent: &ureq::Agent,
     lock: &Value,
@@ -521,7 +522,8 @@ fn derive_on_device(
     stage("java");
     let apk = apk_path().ok_or("cannot find this app's APK")?;
     // The runtime runs from internal storage; an earlier copy in shared storage goes.
-    let java_home = internal_dir().ok_or("cannot find the app's internal folder")?.join("java");
+    let java_home = internal.join("java");
+    fs::create_dir_all(&java_home).map_err(|e| format!("{}: {e}", java_home.display()))?;
     let _ = fs::remove_dir_all(home.join("java"));
     let root = home.join("prepare");
     unpack_assets(&apk, JRE_ASSETS, &java_home)?;
@@ -662,9 +664,11 @@ extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeStart(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     home: jni::objects::JString,
+    internal: jni::objects::JString,
     url: jni::objects::JString,
 ) {
     let home = PathBuf::from(jstring(&mut env, &home));
+    let internal = PathBuf::from(jstring(&mut env, &internal));
     let url = jstring(&mut env, &url);
     {
         let mut s = STATUS.lock().unwrap_or_else(|e| e.into_inner());
@@ -674,7 +678,7 @@ extern "system" fn Java_com_goonohio_horizoncraftvr_SetupActivity_nativeStart(
         *s = Some(Status { running: true, ..Status::default() });
     }
     std::thread::spawn(move || {
-        let result = std::panic::catch_unwind(|| run(&home, &url))
+        let result = std::panic::catch_unwind(|| run(&home, &internal, &url))
             .unwrap_or_else(|_| Err("internal error".into()));
         if let Err(e) = &result {
             log::error!("setup: {e}");
