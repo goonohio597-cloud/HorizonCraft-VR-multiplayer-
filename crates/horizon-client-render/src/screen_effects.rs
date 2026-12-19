@@ -64,8 +64,8 @@ pub struct ScreenInputs<'a> {
     /// How far the fire overlay moves down, in its own heights (PvP & HUD's lower fire; 0 is
     /// vanilla's place).
     pub fire_lower: f32,
-    /// `Hud.extractCameraOverlays` draws: the full-screen blits become
-    /// screen quads (the spyglass, its fills and the nausea swirl do not).
+    /// `Hud.extractCameraOverlays` draws: full-screen blits, including the nausea
+    /// swirl, become eye-local screen quads. The spyglass remains in the hand HUD.
     pub gui_overlays: &'a [GuiDraw],
 }
 
@@ -249,8 +249,7 @@ impl ScreenEffects {
                     y: 0,
                     color,
                     ..
-                } if *blend != crate::hud_layout::Blend::Nausea
-                    && texture != "misc/spyglass_scope" =>
+                } if texture != "misc/spyglass_scope" =>
                 {
                     let blend = if *blend == crate::hud_layout::Blend::Vignette {
                         Blend::Vignette
