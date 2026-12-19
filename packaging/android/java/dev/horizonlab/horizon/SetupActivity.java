@@ -33,7 +33,7 @@ public class SetupActivity extends Activity
 
     static native int nativeReady(String home);
     static native String nativeDefaultUrl();
-    static native void nativeStart(String home, String derivedUrl);
+    static native void nativeStart(String home, String internal, String derivedUrl);
     static native String nativeStatus();
 
     private static final long NEED_BYTES = 1500L * 1024 * 1024;
@@ -66,6 +66,8 @@ public class SetupActivity extends Activity
         dir.mkdirs();
         return dir.getAbsolutePath();
     }
+
+    static String internal(Context c) { return c.getFilesDir().getAbsolutePath(); }
 
     /** Whether the derived pack can be found (a build URL or the local zip). */
     private boolean haveDerived() {
