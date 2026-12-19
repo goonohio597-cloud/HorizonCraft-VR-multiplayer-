@@ -607,7 +607,8 @@ pub fn derive_test(home: &Path) {
             download(&agent, client["url"].as_str().ok_or("no client url")?, &jar, Some(sha1))?;
         }
         let started = std::time::Instant::now();
-        let zip = derive_on_device(home, &work, &agent, &lock, &version, &bytes, &jar)?;
+        let internal = internal_dir().ok_or("cannot find the app's internal folder")?;
+        let zip = derive_on_device(home, &internal, &work, &agent, &lock, &version, &bytes, &jar)?;
         let resources = home.join("resources");
         let mut archive = zip::ZipArchive::new(fs::File::open(&zip).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
