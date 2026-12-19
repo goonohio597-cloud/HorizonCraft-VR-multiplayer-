@@ -1193,8 +1193,14 @@ impl super::Game<'_> {
         BOW_HELD.store(held, std::sync::atomic::Ordering::Relaxed);
         BOW_STRING_LEFT.store(bow_held && !crossbow, std::sync::atomic::Ordering::Relaxed);
         // The crossbow's trigger is the right one, the bow's string hand's the left.
+        // Reset the edge detector whenever no bow weapon is held. Otherwise a trigger
+        // already down before selecting a bow can leave the detector latched and the
+        // first actual draw press is never observed.
+        if !held {
+            TRIGGER.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         let string_trigger = if crossbow { 1 } else { 0 };
-        let trigger = horizon_xr::pad().is_some_and(|p| p.triggers[string_trigger] > 0.5);
+        let trigger = held && horizon_xr::pad().is_some_and(|p| p.triggers[string_trigger] > 0.5);
         let pressed = trigger && !TRIGGER.swap(trigger, std::sync::atomic::Ordering::Relaxed);
         if !trigger {
             TRIGGER.store(false, std::sync::atomic::Ordering::Relaxed);
