@@ -1458,7 +1458,7 @@ impl super::Game<'_> {
     /// VR: a use (the left trigger) goes along the left controller, for that moment only:
     /// the player turns to it, picks again, uses, and turns back, so the right hand keeps
     /// aiming and attacking meanwhile. Food at the mouth is eaten wherever the hand points.
-    pub(super) fn xr_left_use(&mut self, use_now: impl FnOnce(&mut Self)) {
+    pub(super) fn xr_left_use<R>(&mut self, use_now: impl FnOnce(&mut Self) -> R) -> R {
         let touched = TOUCH_AIM
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1480,11 +1480,12 @@ impl super::Game<'_> {
         self.pitch = pitch.clamp(-90.0, 90.0);
         self.tick_hit = Some(self.pick());
         self.tick_mob = Some(self.mob_hit());
-        use_now(self);
+        let result = use_now(self);
         self.yaw = old_yaw;
         self.pitch = old_pitch;
         self.tick_hit = old_hit;
         self.tick_mob = old_mob;
+        result
     }
     /// VR: the buttons that are no controller button. X throws one item, and Y while X is
     /// held the rest of the stack: the held item in play (Q, Control+Q), in a menu the
