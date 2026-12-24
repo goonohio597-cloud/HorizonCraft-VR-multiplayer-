@@ -6002,12 +6002,25 @@ impl Game<'_> {
             .as_ref()
             .map(|h| h.item.to_string())
             .unwrap_or_default();
-        // Bucketable.bucketMobPickup: a water bucket scoops up a fish, a
-        // tadpole or an axolotl, with the data its bucket carries.
-        if item == "minecraft:water_bucket"
-            && self.mobs[index].alive()
-            && let Some((bucket, sound)) = bucketable(self.mobs[index].species())
-        {
+        // Bucketable.bucketMobPickup: a water bucket scoops up aquatic mobs.
+        // SulfurCube.mobInteract is the separate empty-bucket path: only a
+        // living adult cube can be collected, and its absorbed block/name are
+        // retained in bucket_entity_data just like the other bucketed mobs.
+        let bucket_pickup = match (&*item, self.mobs[index].species()) {
+            ("minecraft:bucket", Species::SulfurCube)
+                if self.mobs[index].alive() && !self.mobs[index].is_baby() =>
+            {
+                Some((
+                    "minecraft:sulfur_cube_bucket",
+                    "minecraft:item.bucket.fill_sulfur_cube",
+                ))
+            }
+            ("minecraft:water_bucket", species) if self.mobs[index].alive() => {
+                bucketable(species)
+            }
+            _ => None,
+        };
+        if let Some((bucket, sound)) = bucket_pickup {
             let mut filled = ItemStack::new(bucket, 1);
             filled.extra = Some(Box::new(horizon_client::entity_nbt::bucket_components(
                 &self.mobs[index],
