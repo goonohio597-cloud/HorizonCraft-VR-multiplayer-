@@ -345,7 +345,17 @@ impl Game<'_> {
                 if self.using.is_some() {
                     break;
                 }
-                used = self.use_with_hand();
+                // On Quest, the left trigger's use must raycast from the
+                // left controller. The right-hand/head aim remains independent
+                // for attacks and mining.
+                #[cfg(target_os = "android")]
+                {
+                    used = self.xr_left_use(|game| game.use_with_hand());
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    used = self.use_with_hand();
+                }
                 self.use_delay = 4;
                 if used.is_err() {
                     break;
