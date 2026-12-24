@@ -1471,8 +1471,7 @@ impl super::Game<'_> {
                     && !BOW_HELD.load(std::sync::atomic::Ordering::Relaxed)
             });
         let Some((yaw, pitch)) = angles else {
-            use_now(self);
-            return;
+            return use_now(self);
         };
         let (old_yaw, old_pitch) = (self.yaw, self.pitch);
         let (old_hit, old_mob) = (self.tick_hit.take(), self.tick_mob.take());
