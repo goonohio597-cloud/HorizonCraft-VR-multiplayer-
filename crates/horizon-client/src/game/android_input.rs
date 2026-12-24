@@ -1244,7 +1244,7 @@ impl super::Game<'_> {
             return None;
         }
         if string.length() < 0.2 {
-            bow.3 = Some(now + Duration::from_millis(500));
+            bow.3 = Some(now + Duration::from_millis(1500));
         }
         let nocked = bow.3.is_some_and(|t| now < t);
         if !bow.0 && pressed && nocked {
