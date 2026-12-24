@@ -865,13 +865,20 @@ impl super::Game<'_> {
         let way = (0..3).map(|i| (end[i] - from[i]).powi(2)).sum::<f64>().sqrt();
         let steps = (way / 0.02).ceil().max(1.0) as usize;
         let cell = |t: f64| [0, 1, 2].map(|i| (from[i] + (end[i] - from[i]) * t).floor() as i32);
-        let entered = (!solid(cell(0.0)))
+        let start_solid = solid(cell(0.0));
+        let end = cell(1.0);
+        let entered = (!start_solid)
             .then(|| (1..=steps).map(|k| cell(k as f64 / steps as f64)).find(|&b| solid(b)))
             .flatten();
         let threshold = if self.creative { 3.75 } else { 2.5 };
         let can_act = !edible && swing.speed > threshold && !point.1;
-        let end_solid = solid(cell(1.0));
-        let block = entered.filter(|_| can_act);
+        let end_solid = solid(end);
+        // A controller can already be inside a tree/block when the swing begins.
+        // In that case there is no air-to-solid crossing to detect; treat the
+        // current solid cell as the impact, while POINT.1 still limits it to
+        // one hit until the weapon tip leaves the block.
+        let impact = entered.or_else(|| (start_solid && end_solid).then_some(end));
+        let block = impact.filter(|_| can_act);
         let block = block.filter(|&b| !swing.sword || self.destroy_progress(b) >= 1.0);
         // Vivecraft's `lastWeaponSolid`: set by a blow, cleared once the end is out again.
         point.1 = if block.is_some() { true } else { point.1 && end_solid };
