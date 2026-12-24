@@ -395,6 +395,8 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
         final Button colorButton = Ui.button(this, "", false);
         final Button shaderButton = Ui.button(this, "", false);
         final Button bodyButton = Ui.button(this, "", false);
+        final Button entityCullingButton = Ui.button(this, "", false);
+        final boolean[] entityCullingOn = {readEntityCulling()};
         // 1.0.1 wrote vivid colours for everyone: a file without `colours=` (the player's own
         // choice, since 1.0.2) goes back to 1.0's natural ones.
         vividOn = vrSetting("colours", 0) >= 1 && vrSetting("contrast", 1.0f) > 1.001f;
@@ -425,6 +427,7 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 colorButton.setText(Ui.t("Цвета: ", "Colours: ") + (vividOn ? Ui.t("яркие", "vivid") : Ui.t("обычные", "natural")));
                 shaderButton.setText(Ui.t("VR-шейдер: ", "VR shader: ") + (shaderOn ? "On" : "Off"));
                 bodyButton.setText(Ui.t("Жесты телом: ", "Body gestures: ") + (bodyOn ? "On" : "Off"));
+                entityCullingButton.setText(Ui.t("Отсечение сущностей: ", "Entity culling: ") + (entityCullingOn[0] ? "On" : "Off"));
                 summary.setText(String.format(java.util.Locale.ROOT,
                         "Quality · %.2fx · 72 Hz · 6 chunks · anisotropic 8x%s", vrScale, msaaOn ? " · MSAA 4x" : ""));
             }
@@ -541,6 +544,18 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
                 "SpaceWarp: the game draws half the frames and the headset makes up the rest from how everything moves. Smoother with more chunks; turn it off if you see warping."),
                 12, Ui.MUTED, false));
         card.addView(paceButton, Ui.gap(this, 6));
+        card.addView(entityCullingButton, Ui.gap(this, 6));
+        entityCullingButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                entityCullingOn[0] = !entityCullingOn[0];
+                saveEntityCulling(entityCullingOn[0]);
+                showVr.run();
+            }
+        });
+        card.addView(Ui.text(this, Ui.t(
+                "Пропускает отрисовку мобов и других сущностей, полностью закрытых непрозрачными блоками. Асинхронный режим уменьшает нагрузку; может не срабатывать, пока камера движется.",
+                "Skips drawing mobs and other entities fully hidden behind opaque blocks. Asynchronous mode reduces CPU work; it pauses occlusion decisions while the camera is moving to avoid hiding visible entities."),
+                12, Ui.MUTED, false));
         card.addView(msaaButton, Ui.gap(this, 6));
         card.addView(Ui.text(this, Ui.t(
                 "MSAA сглаживает края блоков вдали. Если игра не запускается или тормозит, выключите его.",
@@ -1438,6 +1453,49 @@ public class ProfileActivity extends Activity implements View.OnClickListener {
     /** horizon-vr.txt in the game folder: the VR settings the game reads at start (android_main). */
     private File vrFile() {
         return new File(SetupActivity.home(this), "horizon-vr.txt");
+    }
+
+    /** Entity occlusion is a Horizon graphics option, loaded by the game at startup. */
+    private File graphicsFile() {
+        return new File(SetupActivity.home(this), "horizon-graphics.txt");
+    }
+
+    private boolean readEntityCulling() {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(graphicsFile()))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("entityCulling:")) {
+                    String value = line.substring("entityCulling:".length()).trim();
+                    return !value.isEmpty() && !"off".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** Persist the actual async occlusion mode read by Graphics::load, preserving other options. */
+    private void saveEntityCulling(boolean enabled) {
+        File file = graphicsFile();
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        boolean found = false;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("entityCulling:")) {
+                    lines.add("entityCulling:" + (enabled ? "async" : "off"));
+                    found = true;
+                } else {
+                    lines.add(line);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (!found) lines.add("entityCulling:" + (enabled ? "async" : "off"));
+        try (java.io.FileWriter w = new java.io.FileWriter(file)) {
+            for (String line : lines) w.write(line + "\n");
+        } catch (Exception ignored) {
+        }
     }
 
     private float vrSetting(String key, float fallback) {
