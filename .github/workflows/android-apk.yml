@@ -195,7 +195,7 @@ jobs:
           du -sh "$ASSETS"
 
       - name: Build APK
-        run: PROFILE=fast ./packaging/android/build_apk.sh
+        run: PROFILE=fast ./packaging/android/build_apk.sh 2>&1 | tee build-apk.log
 
       - name: Verify APK contains Quest OpenXR loader and multiplayer default
         run: |
@@ -234,6 +234,18 @@ jobs:
             const jobUrl = job
               ? `${runUrl}/job/${job.id}`
               : runUrl;
+            let buildLog = '';
+            try {
+              buildLog = fs.readFileSync('build-apk.log', 'utf8');
+            } catch (error) {
+              buildLog = `Build log capture unavailable: ${error.message}`;
+            }
+            const errorLines = buildLog.split(/\\r?\\n/)
+              .filter(line => /error\\[|error:|fatal error:|undefined reference|cannot find|not found|failed|panicked|exception/i.test(line))
+              .slice(-60);
+            const diagnosticLines = errorLines.length
+              ? errorLines
+              : buildLog.split(/\\r?\\n/).filter(Boolean).slice(-60);
             const lines = [
               'HorizonCraft Quest APK - FAILURE REPORT',
               '=======================================',
@@ -254,8 +266,11 @@ jobs:
               '',
               'WHAT WENT WRONG:',
               failed.length
-                ? 'The step(s) listed above returned a failure. The exact compiler/tool error is in the matching step log; open the direct job link below and expand the first failed step.'
+                ? 'The failed build step returned a non-zero exit code. The captured diagnostics below show matching compiler/tool error lines and nearby final output.'
                 : 'GitHub did not report a normal failed step. Check the job timeline for cancellation, timeout, or hosted-runner termination.',
+              '',
+              'CAPTURED ERROR / FAILURE OUTPUT:',
+              ...(diagnosticLines.length ? diagnosticLines : ['No build output was captured. Open the job log URL below.']),
               '',
               'HOW TO INVESTIGATE / FIX:',
               '1. Open the Job log URL below.',
