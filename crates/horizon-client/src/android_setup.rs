@@ -473,7 +473,7 @@ fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
 fn derived_pack_prefix(path: &Path) -> Result<String, String> {
     let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let zip = zip::ZipArchive::new(file).map_err(|e| format!("derived pack is not a valid zip: {e}"))?;
-    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    let names: Vec<String> = zip.file_names().map(|name| name.into_owned()).collect();
     if names.iter().any(|name| name == "horizon-resources.json")
         && names.iter().any(|name| name == "facts.json")
     {
