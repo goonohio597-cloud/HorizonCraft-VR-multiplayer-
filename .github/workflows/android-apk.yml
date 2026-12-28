@@ -26,6 +26,8 @@ concurrency:
 jobs:
   build-quest-apk:
     name: Build Quest 2 APK (arm64)
+    # This marker commit only cancels the previous run; normal pushes build as usual.
+    if: ${{ !contains(github.event.head_commit.message, '[cancel-current-build]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -211,6 +213,69 @@ jobs:
           path: target/android/horizon.apk
           if-no-files-found: error
           retention-days: 14
+
+      # On any failed step, produce a plain-text report that names the failed step,
+      # records the UTC time and commit, and links directly to the run/job logs.
+      - name: Write failure report
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const jobs = await github.rest.actions.listJobsForWorkflowRun({
+              owner, repo, run_id: context.runId, per_page: 100
+            });
+            const job = jobs.data.jobs.find(j => j.name === 'Build Quest 2 APK (arm64)');
+            const failed = (job?.steps || []).filter(s => s.conclusion === 'failure');
+            const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
+            const jobUrl = job
+              ? `${runUrl}/job/${job.id}`
+              : runUrl;
+            const lines = [
+              'HorizonCraft Quest APK - FAILURE REPORT',
+              '=======================================',
+              `Generated (UTC): ${new Date().toISOString()}`,
+              `Workflow: ${context.workflow}`,
+              `Run number: ${context.runNumber}`,
+              `Run ID: ${context.runId}`,
+              `Branch/ref: ${context.ref}`,
+              `Commit: ${context.sha}`,
+              `Triggered by: ${context.actor}`,
+              `Job: ${job?.name || 'Build Quest 2 APK (arm64)'}`,
+              `Job conclusion: ${job?.conclusion || 'unknown'}`,
+              '',
+              'FAILED STEP(S):',
+              ...(failed.length
+                ? failed.map(s => `- ${s.name} (step ${s.number}; conclusion: ${s.conclusion})`)
+                : ['- No step was marked failure; inspect the job log for cancellation, timeout, or runner failure.']),
+              '',
+              'WHAT WENT WRONG:',
+              failed.length
+                ? 'The step(s) listed above returned a failure. The exact compiler/tool error is in the matching step log; open the direct job link below and expand the first failed step.'
+                : 'GitHub did not report a normal failed step. Check the job timeline for cancellation, timeout, or hosted-runner termination.',
+              '',
+              'HOW TO INVESTIGATE / FIX:',
+              '1. Open the Job log URL below.',
+              '2. Expand the first failed step listed above and read the first actual error (not only the final "exit code" line).',
+              '3. If it is a source/compiler error, use the file and line number printed in that step, fix the source, commit, and rerun the workflow.',
+              '4. If it is a download, SDK, NDK, or hosted-runner error, retry once; if it repeats, use the exact URL/package and error text from the step log.',
+              '5. Include this report and the relevant step log when asking for help.',
+              '',
+              `Workflow run URL: ${runUrl}`,
+              `Job log URL: ${jobUrl}`,
+              ''
+            ];
+            fs.writeFileSync('failure-report.txt', lines.join('\n'), 'utf8');
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HorizonCraft-failure-report
+          path: failure-report.txt
+          if-no-files-found: error
+          retention-days: 30
 
       # APKs are retained as short-lived workflow artifacts only. Publishing a GitHub
       # Release is deliberately manual after the build has been tested on a Quest.
