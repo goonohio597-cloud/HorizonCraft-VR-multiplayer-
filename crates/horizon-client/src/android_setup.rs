@@ -353,8 +353,21 @@ fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
 
     stage("derived");
     let local = home.join("horizon-derived.zip");
-    let pack = if local.is_file() {
-        local
+    // Prefer a local pack only when it contains the two required root outputs. Older or
+    // interrupted downloads must not shadow the APK's valid on-device preparation path.
+    let local_valid = if local.is_file() {
+        match derived_pack_prefix(&local) {
+            Ok(_) => true,
+            Err(reason) => {
+                log::warn!("Ignoring invalid local derived pack {}: {reason}", local.display());
+                false
+            }
+        }
+    } else {
+        false
+    };
+    let pack = if local_valid {
+        local.clone()
     } else {
         let url = derived.trim();
         if url.is_empty() {
@@ -362,18 +375,22 @@ fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
             if apk_path().is_some_and(|apk| has_asset(&apk, JRE_ASSETS)) {
                 derive_on_device(home, internal, &work, &agent, &lock, &version, &version_bytes, &jar)?
             } else {
-                return Err("No derived pack: put horizon-derived.zip in the app folder".into());
+                return Err("No valid derived pack: remove the old horizon-derived.zip or put a valid one in the app folder".into());
             }
         } else {
-        let target = work.join("derived.zip");
-        if !target.is_file() {
-            let size = agent.head(url).call().ok().and_then(|r| r.header("Content-Length")?.parse().ok());
-            counters(1, size.unwrap_or(0));
-            download(&agent, url, &target, None)?;
-        }
-        target
+            let target = work.join("derived.zip");
+            if target.is_file() && derived_pack_prefix(&target).is_err() {
+                let _ = fs::remove_file(&target);
+            }
+            if !target.is_file() {
+                let size = agent.head(url).call().ok().and_then(|r| r.header("Content-Length")?.parse().ok());
+                counters(1, size.unwrap_or(0));
+                download(&agent, url, &target, None)?;
+            }
+            target
         }
     };
+    let prefix = derived_pack_prefix(&pack)?;
     let file = fs::File::open(&pack).map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             format!(
@@ -407,9 +424,20 @@ fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
     counters(zip.len(), 0);
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        let Some(relative) = entry.enclosed_name() else {
-            return Err(format!("derived pack: bad path {}", entry.name()));
+        let name = entry.name().to_owned();
+        let Some(stripped) = name.strip_prefix(&prefix) else {
+            // A single enclosing folder is accepted; files outside it are not part of the pack.
+            continue;
         };
+        if stripped.is_empty() {
+            continue;
+        }
+        let relative = Path::new(stripped);
+        if relative.is_absolute() || relative.components().any(|part| {
+            matches!(part, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))
+        }) {
+            return Err(format!("derived pack: bad path {name}"));
+        }
         let target = resources.join(relative);
         if entry.is_dir() {
             fs::create_dir_all(&target).map_err(|e| e.to_string())?;
@@ -438,6 +466,30 @@ fn run(home: &Path, internal: &Path, derived: &str) -> Result<(), String> {
     let _ = fs::remove_dir_all(&work);
     stage("done");
     Ok(())
+}
+
+/// Returns the optional common enclosing directory in a derived archive. The two
+/// required generated outputs may be at the archive root or one directory below it.
+fn derived_pack_prefix(path: &Path) -> Result<String, String> {
+    let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let zip = zip::ZipArchive::new(file).map_err(|e| format!("derived pack is not a valid zip: {e}"))?;
+    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    if names.iter().any(|name| name == "horizon-resources.json")
+        && names.iter().any(|name| name == "facts.json")
+    {
+        return Ok(String::new());
+    }
+    let Some(manifest) = names.iter().find(|name| name.ends_with("/horizon-resources.json")) else {
+        return Err("archive is missing horizon-resources.json at its root (or in one enclosing folder)".into());
+    };
+    let prefix = manifest.strip_suffix("horizon-resources.json").unwrap().to_owned();
+    if !names.iter().any(|name| name == &format!("{prefix}facts.json")) {
+        return Err("archive has horizon-resources.json but is missing facts.json beside it".into());
+    }
+    if names.iter().filter(|name| !name.ends_with('/')).any(|name| !name.starts_with(&prefix)) {
+        return Err("archive mixes files inside and outside its enclosing folder".into());
+    }
+    Ok(prefix)
 }
 
 /// Where the APK ships the Java runtime and the preparer's root (packaging/android/build_apk.sh).
