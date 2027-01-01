@@ -6,8 +6,9 @@ Horizon’s in-game friend connection uses a **secure WebSocket (WSS) relay only
 
 1. Open a single-player world.
 2. Open the pause menu’s **Friends** screen and choose **Start Sharing**.
-3. Wait for the relay to register and display the invite code, then send that code to your friend.
-4. Your friend can join from an incoming invite, or use the persistent friend-code commands below.
+3. Wait for the relay to register and display the short lobby code, then send that code to your friend.
+4. Your friend enters `/friends lobby LOBBY_CODE` in chat (or pastes the code into Direct Connection). The game opens the normal Minecraft connection through the secure relay, so joined players appear in the same world and can see/interact with one another.
+5. Use the Copy Code button to copy the short lobby code. Stop Sharing invalidates it.
 
 The friend ID is a persistent 10-character code. The game stores the friend list locally and syncs it with the presence service.
 
@@ -19,11 +20,12 @@ In chat, use:
 | `/friends add FRIEND_CODE` | Add a friend to your saved list. |
 | `/friends remove FRIEND_CODE` | Remove a saved friend. |
 | `/friends list` | Show saved friends and their online/hosting status. |
-| `/friends join FRIEND_CODE` | Join that friend’s currently shared world. |
+| `/friends join FRIEND_CODE` | Join that friend’s currently shared world using their persistent friend ID. |
+| `/friends lobby LOBBY_CODE` | Join a world using its temporary lobby code. |
 | `/friends invite FRIEND_CODE` | Send an invite to an online friend while you are sharing. |
 | `/friends accept` | Accept the next incoming invite. |
 
-The pause-menu Friends screen continues to control hosting, copy the invite code, stop sharing, and accept incoming invites. Friend-list management and one-step joining are also available through the chat commands.
+The pause-menu Friends screen controls hosting, copies the short lobby code, stops sharing, and accepts incoming invites. Friend-list management and one-step joining are also available through the chat commands.
 
 ## Connection path
 
