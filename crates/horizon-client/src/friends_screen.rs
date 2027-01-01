@@ -62,7 +62,7 @@ const WHITE: u32 = u32::MAX;
 fn hint() -> String {
     tr(
         "horizon.friends.hint",
-        "Friends paste the code after the title screen's Friends button, in Direct Connection, or on the launcher's Play page.",
+        "Give friends this lobby code. They type /friends lobby CODE in chat, or paste it into Direct Connection.",
     )
 }
 
