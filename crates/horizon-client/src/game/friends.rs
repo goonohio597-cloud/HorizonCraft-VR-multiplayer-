@@ -241,6 +241,7 @@ pub const HELP: &[&str] = &[
     "friends remove FRIEND_CODE     remove a saved friend",
     "friends list                   show saved friends and online/hosting status",
     "friends join FRIEND_CODE       join a saved friend's hosted world",
+    "friends lobby LOBBY_CODE       join a lobby using its temporary code",
     "friends invite FRIEND_CODE     invite an online friend to your world",
     "friends accept                 accept the next incoming friend invite",
     "friends stop                   stop sharing",
@@ -413,7 +414,9 @@ impl Game<'_> {
     }
 
     pub(super) fn friends_copy(&mut self) {
-        let Some(code) = self.friends.as_ref().and_then(|s| s.code.clone()) else {
+        let Some(code) = self.friends.as_ref().and_then(|s| {
+            s.host.state().short.map(|code| code.to_string())
+        }) else {
             return;
         };
         use horizon_client::clipboard::Clipboard;
@@ -524,7 +527,9 @@ impl Game<'_> {
         FriendsView {
             shown: true,
             sharing: true,
-            code: s.code.clone(),
+            // Relay nameplate is the short lobby code guests can type.
+            // Keep the full signed invite in Sharing.code for friend-ID invites.
+            code: state.short.as_ref().map(ToString::to_string),
             status,
             invite_from: self.presence.as_ref().and_then(|p| p.inbox.front().map(|(from, _)| from.clone())),
             reachable,
@@ -612,6 +617,17 @@ impl Game<'_> {
                     Err(e) => self.system_message(Text::literal(format!("Couldn't join {code}: {e}"))),
                 }
             }
+            Some("lobby") | Some("join-code") => {
+                let Some(code) = words.next() else {
+                    self.system_message(Text::literal("Usage: /friends lobby LOBBY_CODE"));
+                    return true;
+                };
+                let address = format!("{}{}", horizon_friends::ADDRESS_PREFIX, code);
+                let name = self.options.player_name();
+                if let Err(error) = self.connect_server(&address, &name) {
+                    self.system_message(Text::literal(format!("Couldn't join lobby {code}: {error}")));
+                }
+            }
             Some("invite") => {
                 let Some(target) = words.next() else {
                     self.system_message(Text::literal("Usage: /friends invite FRIEND_CODE"));
@@ -636,7 +652,7 @@ impl Game<'_> {
                     self.system_message(Text::literal("There are no pending friend invites."));
                 }
             }
-            _ => self.system_message(Text::literal("Use /friends id, add FRIEND_CODE, remove FRIEND_CODE, list, join FRIEND_CODE, invite FRIEND_CODE, or accept.")),
+            _ => self.system_message(Text::literal("Use /friends id, add FRIEND_CODE, remove FRIEND_CODE, list, join FRIEND_CODE, lobby LOBBY_CODE, invite FRIEND_CODE, or accept.")),
         }
         true
     }
