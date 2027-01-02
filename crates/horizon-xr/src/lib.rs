@@ -851,7 +851,10 @@ pub fn note_gpu_ms(ms: f32) {
 /// The display's refresh rate from `HORIZON_XR_HZ` (the launcher's VR settings), 72 Hz when
 /// unset: the offered rate nearest to it (the Quest 3 offers 72, 80, 90 and 120 Hz).
 fn set_refresh_rate(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>) {
-    let wanted = std::env::var("HORIZON_XR_HZ").ok().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(72.0);
+    // Quest 2 supports up to 90 Hz. Ask for the highest common Quest refresh
+    // rate by default; the runtime still chooses the nearest rate it actually offers.
+    // HORIZON_XR_HZ remains an explicit override for devices and users who prefer less heat.
+    let wanted = std::env::var("HORIZON_XR_HZ").ok().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(90.0);
     if instance.exts().fb_display_refresh_rate.is_none() {
         log::info!("Horizon VR: no XR_FB_display_refresh_rate");
         return;
