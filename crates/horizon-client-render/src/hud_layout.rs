@@ -273,6 +273,8 @@ pub struct HotbarInputs {
     pub offhand_pop: f32,
     /// `getAttackStrengthScale(0)` when the attack indicator is in HOTBAR mode.
     pub attack: Option<f32>,
+    /// Current frame rate, shown above the hotbar on the Quest wrist panel.
+    pub fps: Option<u32>,
 }
 
 /// `Hud.extractItemHotbar`.
@@ -374,6 +376,15 @@ pub fn hotbar(w: i32, h: i32, i: &HotbarInputs) -> Vec<GuiDraw> {
             18,
             progress,
         ));
+    }
+    if let Some(fps) = i.fps {
+        out.push(GuiDraw::Text {
+            text: Text::literal(format!("{fps} FPS")),
+            x: center - 24,
+            y: h - 35,
+            color: 0xFF80FF80,
+            shadow: true,
+        });
     }
     out
 }
