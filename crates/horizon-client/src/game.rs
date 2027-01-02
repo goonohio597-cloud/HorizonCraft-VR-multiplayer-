@@ -9346,6 +9346,7 @@ impl Game<'_> {
                         }),
                         offhand_pop: (f32::from(g.hotbar_pop[9]) - partial).max(0.0),
                         attack: (indicator == 2).then_some(strength),
+                        fps: vr_active().then_some(g.fps.round() as u32),
                     };
                     let draws = hud_layout::hotbar(wi, hi, &inputs);
                     hud_layout::paint(batch, &g.gui.atlas, &draws);
